@@ -193,6 +193,12 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
   const params = new URLSearchParams(location.search);
   if (params.get("w")) document.documentElement.style.setProperty("--dock-w", params.get("w") + "px");
   if (params.get("panel")) document.documentElement.style.setProperty("--panel-w", params.get("panel") + "px");
+  // ?maxh=<px> squeezes the panel like a tall composer does in the real app (max-height + scroll).
+  // The panel element is rendered by React; wait for it before applying the squeeze.
+  if (params.get("maxh")) {
+    const applyMaxh = () => { const el = document.querySelector("#panel [data-session-panel]"); if (el) { el.style.maxHeight = params.get("maxh") + "px"; el.style.overflowY = "auto"; } else requestAnimationFrame(applyMaxh); };
+    applyMaxh();
+  }
   const log = (m) => { document.getElementById("log").textContent += m + "\\n"; };
   try {
     const ML = window.__ModuleLoader__;

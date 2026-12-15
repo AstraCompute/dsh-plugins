@@ -72,6 +72,7 @@ API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_
 - 滚动区的 `padding-inline-end` 与宽度拖拽手柄都读这个变量，所以手柄位置和拖拽换算自动同步，面板移动时沿用官方的 0.16s 过渡。
 - **gate 必须用 `aside[data-session-panel=docked]`**：`pinned` 或 probe 的 reserve 标记在面板未显示时（窄窗口 / overlay / hidden）也存在，若按它们 gate，会在没有面板时白挤 348px。
 - 嵌入选型（`data-conversation-variant=embedded`）显式排除。
+- 面板被压矮时（输入框多行 / 附件 / 队列或提示出现会抬高 `--dsh-composer-height`）自动进入紧凑模式（`data-usage-meter-compact`，由每日用量分区的 ResizeObserver 观察面板 `max-height` 设置，阈值 790/830 带回差）：日历再缩、环形 34px、隐藏色阶刻度；常规高度下恢复。
 - 复现与验证：`node test/browser/center-check.mjs` 生成最小布局页（官方 `.kiGsTW_body` 变量规则 + docked 面板 + 本插件 CSS），`layout_assert` 实测：docked 时 padding 348px、内容列 880px 居中（左 150 / 距面板 130，差 10px 来自面板 360 vs reserve 348）；overlay / hidden 时 padding 保持官方 48px。
 
 ## 测试
