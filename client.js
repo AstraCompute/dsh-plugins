@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-15.19";
+		const BUILD = "2026-12-15.20";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -174,28 +174,44 @@ button.dum-pill{cursor:pointer}
    ResizeObserver in the daily section sets data-usage-meter-compact="1" on
    the panel when its max-height drops below ~700px, and removes it again once
    it grows back, so the sections shrink instead of forcing a scroll. */
-[data-session-panel][data-usage-meter-compact="1"] .dum-cal{max-width:170px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-dayCell{font-size:10px;min-height:18px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-legendRow{line-height:14px}
+/* Level 1: moderate shrink for a slightly squeezed panel. */
+[data-session-panel][data-usage-meter-compact="1"] .dum-cal{max-width:262px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-dayCell{font-size:11px;min-height:22px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-legendRow{font-size:11px;line-height:16px}
 [data-session-panel][data-usage-meter-compact="1"] .dum-legendProvider{font-size:9px;line-height:11px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-daySummary{line-height:14px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-dayFoot{font-size:10px;line-height:14px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-donutRow{margin-bottom:2px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-secItemDetail{line-height:14px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-secGroup{gap:2px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-donut{width:34px;height:34px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-daySummary{font-size:11px;line-height:16px;margin:0 4px 4px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-dayFoot{font-size:11px;line-height:15px;padding:0}
+[data-session-panel][data-usage-meter-compact="1"] .dum-dayHead{margin:2px 4px 0}
+[data-session-panel][data-usage-meter-compact="1"] .dum-donutRow{margin:0 4px 4px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-donut{width:46px;height:46px}
 [data-session-panel][data-usage-meter-compact="1"] .dum-dayScale{display:none}
-[data-session-panel][data-usage-meter-compact="1"] .dum-legendRow{font-size:10px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-legendPct{min-width:24px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-legendVal{min-width:32px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-dayHead{margin:0 4px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-daySummary{font-size:11px;line-height:14px;margin:0 4px 2px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-cal{margin:0 4px 2px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-dayFoot{padding:0}
-[data-session-panel][data-usage-meter-compact="1"] .dum-secFoot{min-height:20px;padding:0 6px 0 30px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-secGroup{margin:2px 0 0}
+[data-session-panel][data-usage-meter-compact="1"] .dum-secItemDetail{line-height:16px}
+[data-session-panel][data-usage-meter-compact="1"] .dum-secGroup{gap:4px;margin:4px 0 0}
+[data-session-panel][data-usage-meter-compact="1"] .dum-secFoot{min-height:22px;padding:0 6px 0 30px}
 [data-session-panel][data-usage-meter-compact="1"] .dum-legend{gap:2px}
-[data-session-panel][data-usage-meter-compact="1"] .dum-donutRow{margin:0 4px 2px}
+/* Level 2: tight shrink, only when level 1 still does not fit. */
+[data-session-panel][data-usage-meter-compact="2"] .dum-cal{max-width:170px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayCell{font-size:10px;min-height:18px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legendRow{line-height:14px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legendProvider{font-size:9px;line-height:11px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-daySummary{line-height:14px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot{font-size:10px;line-height:14px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-donutRow{margin-bottom:2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-secItemDetail{line-height:14px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{gap:2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-donut{width:34px;height:34px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayScale{display:none}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legendRow{font-size:10px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legendPct{min-width:24px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legendVal{min-width:32px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayHead{margin:0 4px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-daySummary{font-size:11px;line-height:14px;margin:0 4px 2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-cal{margin:0 4px 2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot{padding:0}
+[data-session-panel][data-usage-meter-compact="2"] .dum-secFoot{min-height:20px;padding:0 6px 0 30px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{margin:2px 0 0}
+[data-session-panel][data-usage-meter-compact="2"] .dum-legend{gap:2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-donutRow{margin:0 4px 2px}
 .dum-secFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-height:24px;padding:2px 6px 0 30px}
 .dum-secMeta{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-secActions{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:auto}
@@ -1768,14 +1784,33 @@ button.dum-pill{cursor:pointer}
 				const element = bodyRef.current;
 				const panel = element === null ? null : element.closest("[data-session-panel]");
 				if (panel === null) return undefined;
-				const apply = () => {
-					const max = Number.parseFloat(getComputedStyle(panel).maxHeight);
-					const overflowing = panel.scrollHeight > panel.clientHeight + 1;
-					const was = panel.dataset.usageMeterCompact === "1";
-					const compact = was ? overflowing || (Number.isFinite(max) && max < 950) : overflowing;
-					if (compact === was) return;
-					if (compact) panel.dataset.usageMeterCompact = "1";
+				const readLevel = () => Number(panel.dataset.usageMeterCompact || "0");
+				const writeLevel = (level) => {
+					if (level > 0) panel.dataset.usageMeterCompact = String(level);
 					else delete panel.dataset.usageMeterCompact;
+				};
+				const nextFrame = () => {
+					if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+				};
+				const apply = () => {
+					const level = readLevel();
+					const overflowing = panel.scrollHeight > panel.clientHeight + 1;
+					if (overflowing) {
+						if (level < 2) {
+							writeLevel(level + 1);
+							nextFrame(); // re-check at once: the panel box may not resize
+						}
+						return;
+					}
+					if (level === 0) return;
+					// Room may have returned: try the roomier layout for a moment and
+					// keep it only when it really fits, so the levels never flap.
+					writeLevel(level - 1);
+					if (panel.scrollHeight > panel.clientHeight + 1) {
+						writeLevel(level);
+						return;
+					}
+					if (level - 1 > 0) nextFrame();
 				};
 				apply();
 				const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
