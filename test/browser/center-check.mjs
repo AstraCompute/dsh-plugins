@@ -39,6 +39,9 @@ body{margin:0;background:#1b1b1d;color:#ddd;font:12px sans-serif}
 .ilsnRa_panel{position:absolute;top:12px;right:var(--panel-edge);width:360px;height:200px;background:#2a2a2e}
 /* the shipped spanel reserve the plugin's rule reads */
 [data-conversation-content]:has(.ilsnRa_dockProbe[data-session-panel-reserve]){--dsh-chat-end-reserve:calc(var(--panel-clear) + var(--panel-edge) + var(--panel-min-width))}
+/* the shipped panel max-height the plugin overrides when docked */
+.frame{--dsh-conversation-viewport-height:1009px;--dsh-composer-height:152px}
+.ilsnRa_panel{max-height:calc(var(--dsh-conversation-viewport-height,100dvh) - var(--dsh-composer-height,152px) - 24px)}
 </style><style>${css}</style></head><body>
 <div class="frame"><div class="kiGsTW_body" data-conversation-content data-conversation-variant="tabs" id="content"><div class="kiGsTW_scrollBody" data-conversation-scroll><div class="tnXGgG_column" id="col"><div class="conv">对话内容</div></div></div><span class="ilsnRa_dockProbe" data-session-panel-probe data-session-panel-reserve="" style="position:absolute;width:1px;height:1px"></span><aside class="ilsnRa_panel" data-session-panel="docked" id="panel"></aside></div></div>
 <script>window.__setPanel=(v)=>{document.getElementById("panel").setAttribute("data-session-panel",v);};</script></body></html>

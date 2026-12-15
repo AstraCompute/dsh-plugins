@@ -69,10 +69,11 @@ API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_
 }
 ```
 
+- 同一规则下 docked 面板的 `max-height` 改为 `视口高 − 24px`（不再减去输入区高度）：对话列已经缩到面板左边，面板右侧整列空出来，可以把「默认（最大）档」完整展示；overlay / hidden 仍沿用官方 `max-height`。
 - 滚动区的 `padding-inline-end` 与宽度拖拽手柄都读这个变量，所以手柄位置和拖拽换算自动同步，面板移动时沿用官方的 0.16s 过渡。
 - **gate 必须用 `aside[data-session-panel=docked]`**：`pinned` 或 probe 的 reserve 标记在面板未显示时（窄窗口 / overlay / hidden）也存在，若按它们 gate，会在没有面板时白挤 348px。
 - 嵌入选型（`data-conversation-variant=embedded`）显式排除。
-- 默认尺寸保持舒适（日历格最大 44px、环形 58px、图例 18px 行高）。面板被压矮到内容溢出时（输入框多行 / 附件 / 队列或提示出现会抬高 `--dsh-composer-height`）自动降两档紧凑：**1 档**（日历 262px、环形 46px、图例 16/11px，内容约 794px），仍放不下才到**2 档**（日历 170px、环形 34px，内容约 693px）。降档只在实测放得下时才尝试，避免抖动；`ResizeObserver` + `requestAnimationFrame` + 1.5s 轮询保证升降及时。实测：可用 850px → 1 档放得下；可用 700px → 2 档放得下；恢复空间后自动回到默认尺寸。
+- 默认尺寸保持舒适（日历格最大 42px、环形 58px、图例 18px 行高；脚注单行、窄容器下隐藏色阶刻度）。面板被压矮到内容溢出时（输入框多行 / 附件 / 队列或提示出现会抬高 `--dsh-composer-height`）自动降两档紧凑：**1 档**（日历 262px、环形 46px、图例 16/11px，内容约 794px），仍放不下才到**2 档**（日历 170px、环形 34px，内容约 693px）。降档只在实测放得下时才尝试，避免抖动；`ResizeObserver` + `requestAnimationFrame` + 1.5s 轮询保证升降及时。实测：可用 850px → 1 档放得下；可用 700px → 2 档放得下；恢复空间后自动回到默认尺寸。
 - 复现与验证：`node test/browser/center-check.mjs` 生成最小布局页（官方 `.kiGsTW_body` 变量规则 + docked 面板 + 本插件 CSS），`layout_assert` 实测：docked 时 padding 348px、内容列 880px 居中（左 150 / 距面板 130，差 10px 来自面板 360 vs reserve 348）；overlay / hidden 时 padding 保持官方 48px。
 
 ## 测试

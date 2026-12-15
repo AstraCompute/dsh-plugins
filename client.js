@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-15.21";
+		const BUILD = "2026-12-15.23";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -93,11 +93,11 @@ button.dum-pill{cursor:pointer}
 /* Session-panel section: rows carry the panel's own data-row-part contract so
    typography, heights and colours come from the shipped stylesheet; only the
    bar line, the trailing reading and the footer are ours. */
-.dum-secGroup{display:flex;flex-direction:column;gap:6px;margin:6px 0 2px;padding-left:10px;border-left:1.5px solid var(--dsw-alias-border-l2);min-width:0}
+.dum-secGroup{display:flex;flex-direction:column;gap:5px;margin:4px 0 2px;padding-left:10px;border-left:1.5px solid var(--dsw-alias-border-l2);min-width:0}
 .dum-secItem{display:flex;flex-direction:column;gap:2px;min-width:0}
 .dum-secItemLine{display:grid;grid-template-columns:auto minmax(40px,1fr) auto;gap:8px;align-items:center;width:100%;min-width:0}
 .dum-secItemLabel{min-width:0;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dum-secItemDetail{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dum-secItemDetail{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-secItemLine .dum-bar{min-width:40px}
 .dum-secItemLinePlain{grid-template-columns:minmax(0,1fr) auto}
 .dum-secItemMeta{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px;white-space:nowrap}
@@ -109,20 +109,20 @@ button.dum-pill{cursor:pointer}
 [data-session-panel-row].dum-secError>[data-row-part=body] [data-row-part=content],[data-session-panel-row].dum-secError>[data-row-part=body] [data-row-part=detail]{color:var(--dsw-alias-state-error-primary,#c0372b)}
 .dum-secItem.dum-secError .dum-secItemLabel,.dum-secItem.dum-secError .dum-secItemDetail{color:var(--dsw-alias-state-error-primary,#c0372b)}
 /* Daily usage section: month cursor, donut + legend, tinted month calendar. */
-.dum-day{padding:0 2px}
-.dum-dayHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 4px 0}
+.dum-day{padding:0 2px;container-type:inline-size}
+.dum-dayHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 4px 0}
 .dum-dayTitle{min-width:0;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-dayNav{display:inline-flex;gap:2px;flex:none}
 .dum-dayBtn{box-sizing:border-box;width:22px;height:22px;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:15px;line-height:22px;cursor:pointer}
 .dum-dayBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dum-dayBtn:disabled{opacity:.35;cursor:default}
 .dum-dayBtn:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
-.dum-daySummary{margin:0 4px 6px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:17px;font-variant-numeric:tabular-nums}
-.dum-donutRow{display:flex;align-items:center;gap:10px;min-width:0;margin:0 4px 8px}
+.dum-daySummary{margin:0 4px 4px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
+.dum-donutRow{display:flex;align-items:center;gap:10px;min-width:0;margin:0 4px 6px}
 .dum-donut{flex:none;display:block}
 .dum-donutText{fill:var(--dsw-alias-label-primary);font-size:10px;font-weight:600;font-variant-numeric:tabular-nums}
 .dum-donutSub{fill:var(--dsw-alias-label-tertiary);font-size:6px}
-.dum-legend{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.dum-legend{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .dum-legendRow{display:grid;grid-template-columns:8px minmax(0,1fr) auto auto;gap:6px;align-items:center;font-size:12px;line-height:18px}
 .dum-legendDot{width:8px;height:8px;border-radius:2px}
 .dum-legendName{display:flex;flex-direction:column;gap:0;min-width:0;overflow:hidden;color:var(--dsw-alias-label-primary)}
@@ -131,7 +131,7 @@ button.dum-pill{cursor:pointer}
 .dum-legendPct{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
 .dum-legendVal{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;min-width:36px;text-align:right}
 .dum-legendEmpty{margin:0;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
-.dum-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:0 auto 6px;max-width:326px}
+.dum-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;margin:0 auto 4px;max-width:312px}
 .dum-calWeekday{color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:14px;text-align:center}
 .dum-dayCell{box-sizing:border-box;aspect-ratio:1;min-height:24px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);align-items:center;justify-content:center;display:flex;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums}
 .dum-dayCell.dum-dayEmpty{background:transparent}
@@ -141,8 +141,10 @@ button.dum-pill{cursor:pointer}
 .dum-dayCell[data-level="4"]{background:color-mix(in srgb,var(--dsw-alias-state-business-primary,#4d8dff) 95%,transparent);color:#fff}
 .dum-dayCell.dum-dayToday{box-shadow:inset 0 0 0 1.5px var(--dsw-alias-state-business-primary,#4d8dff)}
 .dum-dayCell.dum-dayFuture{opacity:.45}
-.dum-dayFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-width:0;margin:0 4px;padding:2px 0 0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
-.dum-dayFootRight{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:auto}
+.dum-dayFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap;gap:4px 8px;min-width:0;margin:0 4px;padding:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
+@container (max-width: 345px){.dum-day .dum-dayScale{display:none}}
+.dum-dayFootRight{flex:0 1 auto}
+.dum-dayFootRight{display:inline-flex;align-items:center;gap:8px;min-width:0;margin-left:auto;flex:0 1 auto}
 .dum-dayNote{margin:4px 4px 0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px}
 .dum-dayScale{display:inline-flex;align-items:center;gap:3px;flex:none}
 .dum-dayScale i{box-sizing:border-box;width:10px;height:10px;border-radius:2px;display:inline-block;background:var(--dsw-alias-interactive-bg-hover)}
@@ -169,6 +171,11 @@ button.dum-pill{cursor:pointer}
    docked panel and the inset must stay the shipped value, or the content would
    be squeezed with nothing to reserve for. */
 [data-conversation-content]:not([data-conversation-variant=embedded]):has(aside[data-session-panel=docked]){--dsh-chat-end-inset:var(--dsh-chat-end-reserve,0px)}
+/* A docked panel sits in the gutter the inset reserved for it, so the composer
+   no longer runs under it: let the panel use the whole right column instead of
+   stopping above the composer. That gives the largest (default) layout of the
+   usage sections room; the compact levels are only for short windows. */
+[data-conversation-content]:not([data-conversation-variant=embedded]):has(aside[data-session-panel=docked]) aside[data-session-panel=docked]{max-height:calc(var(--dsh-conversation-viewport-height,100dvh) - 24px)}
 .dum-dayError{margin:4px 4px 0}
 /* Squeezed panel (tall composer, queue or notices above the composer): a
    ResizeObserver in the daily section sets data-usage-meter-compact="1" on
@@ -212,10 +219,10 @@ button.dum-pill{cursor:pointer}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{margin:2px 0 0}
 [data-session-panel][data-usage-meter-compact="2"] .dum-legend{gap:2px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-donutRow{margin:0 4px 2px}
-.dum-secFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-height:24px;padding:2px 6px 0 30px}
+.dum-secFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-height:22px;padding:0 6px 0 30px}
 .dum-secMeta{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-secActions{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:auto}
-.dum-secBtn{box-sizing:border-box;height:22px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:22px;cursor:pointer;white-space:nowrap}
+.dum-secBtn{box-sizing:border-box;height:20px;padding:0 8px;border:.5px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-secondary);font:inherit;font-size:11px;line-height:20px;cursor:pointer;white-space:nowrap}
 .dum-secBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dum-secBtn:disabled{opacity:.5;cursor:default}
 .dum-secBtn[aria-expanded=true]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
