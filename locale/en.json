@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Usage meter",
+    "description": "Without replacing the shipped stats: two pills below the composer — (1) Peak tok/s, the fastest single-request output rate for this session and all time, with that step's output, decode time and model, and reset actions; (2) Project tokens, every billed token of every session whose directory is the current project, with a one-click scan of stored sessions to backfill — plus a \"Plan & balance\" section under Environment in the right Session panel: GLM Coding Plan 5-hour/weekly windows with progress bars and reset countdowns and the DeepSeek account balance, with refresh and key management (keys live in the Harness credential store). Turning the plugin off removes all of it; data stays in DSH_HOME/usage-meter/state.json.",
+    "detail": "docs/DETAIL.md"
+  }
+}

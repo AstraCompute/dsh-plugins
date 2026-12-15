@@ -1,0 +1,51 @@
+{
+  "name": "dsh-usage-meter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "三个独立的用量计数器：单步最高 tok/s 记录、当前项目累计 Token、GLM Coding Plan 额度与 DeepSeek 余额；不替换官方统计药丸。Three independent usage counters beside the shipped composer pills: peak tok/s record, project token total, coding-plan quota and balance.",
+  "license": "MIT",
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "docs",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/unit.mjs test/client.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RichardDou0607/dsh-usage-meter.git"
+  },
+  "homepage": "https://github.com/RichardDou0607/dsh-usage-meter#readme",
+  "bugs": {
+    "url": "https://github.com/RichardDou0607/dsh-usage-meter/issues"
+  }
+}

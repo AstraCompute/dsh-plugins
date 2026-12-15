@@ -1,0 +1,28 @@
+# dsh-usage-meter bundle patch: registers the plugin row with its defaults.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+- insert:
+    - id: usage-meter
+      name: 'dsh-usage-meter'
+      config:
+        # A step qualifies for the peak record only when it decoded at least
+        # this many output tokens over at least this many milliseconds.
+        peakMinTokens: 16
+        peakMinDecodeMs: 100
+        # Quota / balance refresh cadence in minutes; the pill dialog can force a refresh.
+        quotaRefreshMinutes: 10
+        # The right-panel section refreshes the plan windows and balance on its own
+        # every this many seconds; the manual button stays. 0 turns it off.
+        autoRefreshSeconds: 60
+        glm:
+          enabled: true
+          region: cn              # cn → https://open.bigmodel.cn, intl → https://api.z.ai
+          # Credential references tried in order; the first one holding a value is used.
+          # ZAI_CODING_CN_API_KEY is what the common zai-coding-cn provider is configured with,
+          # so an existing GLM key is picked up without typing it again.
+          apiKeyEnv:
+            - ZAI_CODING_CN_API_KEY
+            - ZAI_API_KEY
+          planType: null          # team plans that return nothing may need 2
+        deepseek:
+          enabled: true
+          apiKeyEnv: DEEPSEEK_API_KEY
