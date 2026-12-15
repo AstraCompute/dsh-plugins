@@ -42,6 +42,8 @@ deepseek:
 
 API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_HOME/.env`），读取时先查凭据再查启动环境；插件自身状态文件不含 Key。
 
+- 每日用量分区汇总行：`本月 X tok · 今日 Y tok · 日均 Z · N 个模型`（今日 = 北京时区当天各模型 token 合计，随 60 秒轮询更新）。
+
 ## 数据
 
 `$DSH_HOME/usage-meter/state.json`：每会话水位 / 峰值、每项目累计、全程峰值、最近一次套餐读数。节流 2 s 原子写，卸载时同步落盘。

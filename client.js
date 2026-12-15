@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-15.23";
+		const BUILD = "2026-12-15.24";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -357,6 +357,7 @@ button.dum-pill{cursor:pointer}
 			"daily.prev": "上个月",
 			"daily.next": "下个月",
 			"daily.monthTotal": "本月 {tokens} tok",
+			"daily.today": "今日 {tokens} tok",
 			"daily.dailyAvg": "日均 {tokens}",
 			"daily.models": "{count} 个模型",
 			"daily.noUsage": "本月暂无用量",
@@ -498,6 +499,7 @@ button.dum-pill{cursor:pointer}
 			"daily.prev": "Previous month",
 			"daily.next": "Next month",
 			"daily.monthTotal": "{tokens} this month",
+			"daily.today": "Today {tokens} tok",
 			"daily.dailyAvg": "{tokens} / day",
 			"daily.models": "{count} models",
 			"daily.noUsage": "No usage this month",
@@ -1885,7 +1887,8 @@ button.dum-pill{cursor:pointer}
 			const nameCounts = new Map();
 			for (const model of models) nameCounts.set(model.name, (nameCounts.get(model.name) ?? 0) + 1);
 			const canNext = monthKey < today.slice(0, 7);
-			const meta = [fill(tr("daily.monthTotal"), { tokens: fmtCompact(totalTokens) }), usedDays > 0 ? fill(tr("daily.dailyAvg"), { tokens: fmtCompact(totalTokens / usedDays) }) : null, models.length > 0 ? fill(tr("daily.models"), { count: String(models.length) }) : null].filter(Boolean).join(" · ");
+			const todayTokens = totalOf(today);
+			const meta = [fill(tr("daily.monthTotal"), { tokens: fmtCompact(totalTokens) }), fill(tr("daily.today"), { tokens: fmtCompact(todayTokens) }), usedDays > 0 ? fill(tr("daily.dailyAvg"), { tokens: fmtCompact(totalTokens / usedDays) }) : null, models.length > 0 ? fill(tr("daily.models"), { count: String(models.length) }) : null].filter(Boolean).join(" · ");
 
 			const scan = async () => {
 				setScanning(true);

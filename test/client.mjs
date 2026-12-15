@@ -110,7 +110,7 @@ test("every locale key the section and dialog render exists in both tables, and 
 		"quota.granted", "quota.toppedUp", "quota.unavailable", "quota.noPlan", "quota.region.cn", "quota.region.intl", "common.unavailable",
 		"addon.resetCard", "addon.resetCard.5h", "addon.resetCard.week", "addon.count", "addon.nearest", "addon.noneAvailable",
 		"addon.booster", "addon.booster.none", "addon.booster.used", "addon.booster.inUse", "addon.booster.gift", "addon.booster.expires", "addon.error",
-		"daily.sectionTitle", "daily.nav", "daily.prev", "daily.next", "daily.monthTotal", "daily.dailyAvg", "daily.models", "daily.noUsage", "daily.tokensUnit", "daily.donutLabel",
+		"daily.sectionTitle", "daily.nav", "daily.prev", "daily.next", "daily.monthTotal", "daily.today", "daily.dailyAvg", "daily.models", "daily.noUsage", "daily.tokensUnit", "daily.donutLabel",
 		"daily.legendLess", "daily.legendMore", "daily.streak", "daily.peak", "daily.cellTitle", "daily.error", "daily.scan", "daily.scanning", "daily.scanned", "daily.scanNone", "daily.cellNone", "daily.tipEmpty", "daily.tipMore",
 	];
 	for (const key of keys) {
