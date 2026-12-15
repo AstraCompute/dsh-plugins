@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-15.20";
+		const BUILD = "2026-12-15.21";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -131,7 +131,7 @@ button.dum-pill{cursor:pointer}
 .dum-legendPct{color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums;min-width:28px;text-align:right}
 .dum-legendVal{color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;min-width:36px;text-align:right}
 .dum-legendEmpty{margin:0;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}
-.dum-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:0 4px 6px;max-width:326px}
+.dum-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin:0 auto 6px;max-width:326px}
 .dum-calWeekday{color:var(--dsw-alias-label-tertiary);font-size:10px;line-height:14px;text-align:center}
 .dum-dayCell{box-sizing:border-box;aspect-ratio:1;min-height:24px;border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-interactive-bg-hover);align-items:center;justify-content:center;display:flex;color:var(--dsw-alias-label-secondary);font-size:11px;line-height:14px;font-variant-numeric:tabular-nums}
 .dum-dayCell.dum-dayEmpty{background:transparent}
@@ -206,7 +206,7 @@ button.dum-pill{cursor:pointer}
 [data-session-panel][data-usage-meter-compact="2"] .dum-legendVal{min-width:32px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-dayHead{margin:0 4px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-daySummary{font-size:11px;line-height:14px;margin:0 4px 2px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-cal{margin:0 4px 2px}
+[data-session-panel][data-usage-meter-compact="2"] .dum-cal{margin:0 auto 2px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot{padding:0}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secFoot{min-height:20px;padding:0 6px 0 30px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{margin:2px 0 0}
