@@ -42,10 +42,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/RichardDou0607/dsh-usage-meter.git"
+    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "directory": "composer/dsh-usage-meter"
   },
-  "homepage": "https://github.com/RichardDou0607/dsh-usage-meter#readme",
+  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/composer/dsh-usage-meter#readme",
   "bugs": {
-    "url": "https://github.com/RichardDou0607/dsh-usage-meter/issues"
+    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
   }
 }
