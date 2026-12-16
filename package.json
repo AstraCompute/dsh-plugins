@@ -27,6 +27,15 @@
     "test": "node --test test/client.mjs test/host.mjs",
     "test:coldstart": "sh test/coldstart.sh"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "directory": "teams/dsh-team-model"
+  },
+  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/teams/dsh-team-model#readme",
+  "bugs": {
+    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

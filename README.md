@@ -1,6 +1,6 @@
 # dsh-team-model · 团队模型、类型分流与团队规模
 
-Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) Agent Teams, configured under **Settings › Team model**. Requires DSH `^0.3.0-rc.2`; install this directory through **Plugins › Add plugin**, or let an agent run `plugin_manager` `install_bundle`.
+Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) Agent Teams, configured under **Settings › Team model**. Requires DSH `^0.3.0-rc.2`. Install through **Plugins › Add plugin** with `github:RichardDou0607/dsh-plugins#path:/teams/dsh-team-model` (follows the collection's `main`) or `github:RichardDou0607/dsh-plugins#dsh-team-model` (per-plugin branch); for development install this directory's absolute path (symlinked), or let an agent run `plugin_manager` `install_bundle`.
 
 给 **智能体团队协作（Agent Teams）** 加四样设置，入口只有一处：**设置 › 团队模型**（侧栏底部的设置面板里多一个导航项；插件页也会列出同一入口）。团队一律按这里的配置走，输入框的模型菜单里不再出现「团队模型」。
 
