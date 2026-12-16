@@ -1,8 +1,10 @@
-# dsh-developer-mode · 开发者模式（v0.2.1 安全/可移植性修正）
+# dsh-developer-mode · 开发者模式
 
 给 DeepSeek Harness 增加一个名为「开发者模式」的 Agent 预设。它不是又一个工具包，而是一套**可验证的工程化开发流程**：装进预设的 persona 硬门禁 + 随包携带的 `dev-workflow` 技能，要求 Agent 在写代码前先探索与复用、实现后先烟测再回归、提交前自查、推送前获得用户明确同意，并且只用真实执行过的命令输出作为“验证通过”的证据。
 
 > **v0.2.1（2026-11-01）**：修正测试发现的 P1/P2 风险——① 把 Git/GitHub 完整规范拆到 `references/git-github.md`，让 skill 的**渲染结果**低于 DSH tool-result-pruner 的 8,192 字符阈值（旧版 8,256 会被裁剪掉 §4–§7）；② UI 验证改为“`layout_audit` 可用则必须用，不可用则说明并请求安装，禁止伪造 PASS”；③ 普通 push/PR 也要求用户明确同意；④ 密钥检查不再打印命中原文；⑤ 禁止裸 `gh auth switch`（双账号会自动切换）；⑥ 非 git 工作区先探测/询问；⑦ 0–8 门禁只用于代码/多步任务；⑧ skill 目录 fallback 改用 `baseUrl` 绝对路径；⑨ 增加 `engines.dsh` 版本门禁、LICENSE 与 `./cordis.patch.yml` export；⑩ 回归口径改为“相对基线不新增失败”。安装/卸载方式不变。
+
+> **v0.2.2（2026-12-16）**：① 去掉 DSH 0.2.2-rc.1 已移除的 `@deepseek-ai/dsh-tool-subagent-control/list-agents` 子路径行（`list_agents` 已并入主插件；保留旧行会让整个预设在 0.3.x 上被判 broken，新会话无法创建）；② `engines.dsh` 改为 `>=0.2.2-rc.1 <0.4.0`（通过 git 地址安装时 `engines.dsh` 在下载后判定，不满足会被回滚；实测宿主 0.3.0-rc.2）；③ 新增 `npm test`（bundle 结构、preset 行、兼容性与 SKILL 体积回归）；④ README 补充从 GitHub 安装的方式；⑤ 源码迁入 [dsh-plugins](https://github.com/RichardDou0607/dsh-plugins) 合集仓库的 `presets/dsh-developer-mode`。
 
 ## 工作流概览
 
@@ -36,10 +38,13 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 
 ## 安装与被选中
 
-安装（二选一）：
+安装（三选一）：
 
-- 让 Agent 用 `plugin_manager` 的 `install_bundle` 动作安装本目录（`target` 传本目录绝对路径）；
-- 或在 DSH Web「设置 → 插件」里安装本目录/本 bundle。
+- **从 GitHub 安装（推荐）**：DSH **设置 → 插件 → 添加插件**，「包名或地址」填
+  `github:RichardDou0607/dsh-plugins#path:/presets/dsh-developer-mode`（跟随合集仓库的 `main`），
+  或 `github:RichardDou0607/dsh-plugins#dsh-developer-mode`（按插件分支安装，分支根目录就是本包）；
+- 让 Agent 用 `plugin_manager` 的 `install_bundle` 动作安装，`target` 传上面任一地址，或本地目录的绝对路径（开发时软链安装，改代码即时生效）；
+- 或在 DSH Web「设置 → 插件」里安装本地目录。
 
 > 安装/卸载/升级会改 profile：先说明影响并获用户明确同意，必要时备份；安装后核对 `application` 与 `list_plugins` 行状态，失败时回滚。
 
@@ -61,19 +66,20 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 | `locale/zh.json`、`locale/en.json` | bundle 展示标题与描述（中文/英文） |
 | `icon.svg` | 原创 64×64 图标：终端提示符 + Git 分支，深色底浅色线条 |
 | `LICENSE` | MIT |
+| `test/package.test.mjs` | `npm test`：bundle 结构、preset 行、兼容性（无 list-agents 子路径行、`engines.dsh` 覆盖实测宿主）与 SKILL 体积余量 |
 | `README.md` | 本文件 |
 
 ## 验证清单
 
 安装后可按顺序核对：
 
-- [ ] `plugin_manager` `list_bundles` 出现 `dsh-developer-mode`，版本 `0.2.1`；
+- [ ] `plugin_manager` `list_bundles` 出现 `dsh-developer-mode`，版本 `0.2.2`；
 - [ ] `list_plugins` 中 `preset-developer` 行 enabled，`fiberPhase` 正常、无 diagnostic；
 - [ ] 新建会话时模式选择器出现「开发者模式」，选中后新建成功；
 - [ ] 新会话技能目录包含 `dev-workflow`（可以让 Agent 调用 `skill` 工具加载它）；
 - [ ] `skills/dev-workflow/references/` 下 5 个文件存在且非空；
 - [ ] 加载 `dev-workflow` 后能按相对路径读取 `references/git-github.md` 与 `references/review-checklist.md`；
-- [ ] skill 渲染结果（含 `<skill_resources>` 前言与 base dir）不超过 pruner 阈值（默认 8,192）；可用 `scripts/prune_probe.mjs` 复跑；
+- [ ] skill 渲染结果（含 `<skill_resources>` 前言与 base dir）不超过 pruner 阈值（默认 8,192）；本包不随附 probe 脚本，`npm test` 会断言 SKILL.md 正文 ≤ 7,792 字符（前言预算 400）；
 - [ ] 新会话中 `tool-cordis`、`tool-plugin-manager` 等行按预期启用（后者受 profileContext 守卫）；
 - [ ] 既有 preset（standard/ptc/minimal/cordis 等）在模式选择器中仍可选择、既有插件行状态未变；
 - [ ]（可选）`python3` 解析 `cordis.patch.yml`：顶层为 `insert` 行、preset `id` 为 `developer`、`order` 为 `5`。
@@ -90,7 +96,7 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 - **预设只影响新建会话**：已有会话与它们的子会话保持创建时的插件版本与组合，切换模式需要新建会话；
 - **默认模式是用户设置**：安装不会自动改掉现有默认预设，需要在 Settings 里手动设为「开发者模式」；
 - **UI 验证依赖可选 bundle**：`layout_audit/layout_assert/layout_snapshot/layout_diff` 来自独立的 `dsh-layout-guard`，不在本 preset 内。未安装时 persona/SKILL 要求 Agent 明确说明并请求安装，禁止伪造 PASS；本机已装时可用；
-- **技能体积与 pruner**：DSH 本身对 skill 正文没有大小上限，但 preset 的 `tool-result-pruner` 默认在压缩时裁剪超过 8,192 字符的工具结果。SKILL 正文已压到渲染结果 ~7,840 字符（当前路径）；安装路径更长或后续扩写时，请用 `scripts/prune_probe.mjs` 复跑并保持余量。README/旧审计里的“8000/2000 上限”是项目自设预算，不是 DSH 契约；
+- **技能体积与 pruner**：DSH 本身对 skill 正文没有大小上限，但 preset 的 `tool-result-pruner` 默认在压缩时裁剪超过 8,192 字符的工具结果。SKILL 正文已压到渲染结果 ~7,840 字符（当前路径）；后续扩写时请保持 `npm test` 的体积断言（SKILL.md ≤ 7,792 字符）通过。旧审计里的“8000/2000 上限”是项目自设预算，不是 DSH 契约；
 - **技能根解析**：`skill-filesystem` 通过 `createRequire(baseUrl)` 从已安装包解析 `skills/` 目录；失败时用 `baseUrl` 拼出绝对路径，不再依赖 `DSH_PROFILE_DIR`（该变量只注入 Agent shell，Host 进程可能没有）。手工拷贝目录而不经包安装时仍可能找不到技能；
 - **push/PR 需明确同意**：persona 与 SKILL 都要求普通 push、创建 PR 前获得用户同意；用户只要本地修改时跳过阶段 7；
 - **gh 前置**：阶段 7 需要 `gh` 已安装并登录；多账号时不要裸跑 `gh auth switch`（双账号会自动切到另一个），需要切换时先确认账号。gh 缺失/未登录时输出本地 commit hash + 手工步骤，禁止伪造 PR；
