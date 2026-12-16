@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "文件编辑模式",
+    "description": "面向 docx、pptx、xlsx、pdf 与 LaTeX 编译 PDF 的文档编辑 Agent 预设。内置 doc-edit 技能、doc_validate 结构校验、latex_build 编译与日志检查、pdf_edit 页级编辑；结构校验不替代视觉检查，预设要求每次修改后用 document_render/document_recalculate 验证并报告证据。"
+  }
+}
