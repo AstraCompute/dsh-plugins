@@ -33,5 +33,14 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "directory": "presets/dsh-file-edit-mode"
+  },
+  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/presets/dsh-file-edit-mode#readme",
+  "bugs": {
+    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
   }
 }
