@@ -301,7 +301,17 @@ test("parseGlmBoosterRemaining reads the account summary and tolerates the empty
 
 test("fetchGlmAddOns reads the three add-on endpoints with the raw key and isolates a failed one", async () => {
 	const calls = [];
-	const resetBody = JSON.parse(fs.readFileSync("/tmp/reset-list.fixture.json", "utf8"));
+	// Self-contained fixture (was a machine-local /tmp capture that disappeared).
+	const resetBody = {
+		fiveHourResets: [{ recordId: 1, grantType: "gift", available: false, expireTime: "2026-12-22 23:59:59" }],
+		weekResets: [
+			{ recordId: 2, grantType: "gift", available: true, expireTime: "2026-12-22 23:59:59" },
+			{ recordId: 3, grantType: "gift", available: true, expireTime: "2026-12-29 23:59:59" },
+			{ recordId: 4, grantType: "gift", available: true, expireTime: "2027-01-05 23:59:59" },
+		],
+		lastFiveHourResetTime: "2026-12-15 12:00:00",
+		lastWeekResetTime: "2026-12-15 00:00:00",
+	};
 	const fetchImpl = async (url, init) => {
 		calls.push({ url, auth: init.headers.authorization, method: init.method });
 		if (url.endsWith("/api/biz/customer-package-reset/list?targetType=PERSONAL")) return { ok: true, status: 200, text: async () => JSON.stringify({ code: 200, data: resetBody }) };
