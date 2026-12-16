@@ -1,0 +1,14 @@
+# 依赖（各 bundle 的依赖由 DSH 安装时解析，不入库）
+node_modules/
+
+# 本地环境与凭据，永不入库
+.env
+.env.*
+
+# macOS
+.DS_Store
+
+# 日志、备份、本地打包产物
+*.log
+*.bak-*
+*.tgz

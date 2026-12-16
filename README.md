@@ -1,0 +1,65 @@
+# dsh-plugins · DeepSeek Harness 插件工厂
+
+给 DeepSeek Harness（DSH）做的插件合集。每个子目录都是一个**自包含的 DSH bundle**——根目录带 `package.json`（含 `dsh.bundle.patch`）和 `cordis.patch.yml`，不依赖仓库里的其他文件，所以可以从本仓库直接安装。
+
+A collection of plugins for DeepSeek Harness. Every subdirectory is a self-contained DSH bundle that installs straight from this repository.
+
+## 目录
+
+| 分类 | 插件 | 版本 | 做什么 | `engines.dsh` |
+| --- | --- | --- | --- | --- |
+| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.2.2 | 「开发者模式」：0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能 | `>=0.2.2-rc.1 <0.4.0` |
+| `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.0 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit` | `^0.3.0-rc.2` |
+| `composer/` 输入框与会话界面 | [dsh-screenshot](composer/dsh-screenshot) | 0.2.0 | 输入框「＋」截图：框选后图片直接进输入框（macOS 系统框选 / Windows 整屏 + 裁剪，可隐藏本窗口） | 未声明 |
+| `composer/` | [dsh-queue-plus](composer/dsh-queue-plus) | 1.2.1 | 排队消息增强：改图 / 改字 / 拖拽排序 / 暂停继续 / 撤销删除 | 未声明 |
+| `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.0 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `^0.3.0-rc.2` |
+| `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.0 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `^0.3.0-rc.2` |
+
+## 安装
+
+打开 DSH **设置 → 插件 → 添加插件**，在「包名或地址」里填下面任意一种地址。两种地址都由 Harness 插件管理器交给 pnpm 解析，不需要先克隆仓库；装完按提示启用，必要时重启一次 Harness。
+
+**方式 A：从 `main` 的子目录安装（跟随主干）**
+
+```
+github:RichardDou0607/dsh-plugins#path:/presets/dsh-developer-mode
+github:RichardDou0607/dsh-plugins#path:/presets/dsh-file-edit-mode
+github:RichardDou0607/dsh-plugins#path:/composer/dsh-screenshot
+github:RichardDou0607/dsh-plugins#path:/composer/dsh-queue-plus
+github:RichardDou0607/dsh-plugins#path:/composer/dsh-usage-meter
+github:RichardDou0607/dsh-plugins#path:/teams/dsh-team-model
+```
+
+**方式 B：按插件分支安装（分支的根目录就是该插件）**
+
+```
+github:RichardDou0607/dsh-plugins#dsh-developer-mode
+github:RichardDou0607/dsh-plugins#dsh-file-edit-mode
+github:RichardDou0607/dsh-plugins#dsh-screenshot
+github:RichardDou0607/dsh-plugins#dsh-queue-plus
+github:RichardDou0607/dsh-plugins#dsh-usage-meter
+github:RichardDou0607/dsh-plugins#dsh-team-model
+```
+
+本地开发：填插件目录的绝对路径（例如 `/path/to/dsh-plugins/teams/dsh-team-model`），Harness 会以软链方式安装，改代码即时生效。
+
+> 安装会改动 profile。让 Agent 代劳时走 `plugin_manager` 的 `install_bundle`，装完核对 `application` 与 `list_plugins` 的行状态。卸载：设置 → 插件 → 移除。
+> 通过 git 地址安装时 `engines.dsh` 在下载后判定，不满足当前 DSH 版本会被回滚——这是预期行为，换用版本匹配的插件或 DSH。
+
+## 分支模型
+
+- **`main`** 是唯一的编辑入口：全部插件按分类目录放在这里。
+- **每个插件一条同名分支**（`dsh-developer-mode`、`dsh-screenshot`、`dsh-team-model` …）：由 [`scripts/sync-plugin-branches.sh`](scripts/sync-plugin-branches.sh) 用 `git subtree split` 从 `main` 生成，历史里只含该插件、根目录就是插件本身，所以能用方式 B 安装。这些分支是派生产物，**不要直接在上面提交**；改动在 `main` 做完后运行脚本同步。
+
+## 开发与验证
+
+```bash
+scripts/verify-all.sh             # 结构校验（bundle 必需文件）+ 逐插件 npm test
+scripts/sync-plugin-branches.sh   # main 有改动后，重新生成并推送全部插件分支
+```
+
+每个插件目录的约定：`package.json`（含 `dsh.bundle.patch`、`engines.dsh`、指向本仓库的 `repository.directory`）、`cordis.patch.yml`、`README.md`、`LICENSE`（MIT）、`icon.svg`、`locale/`，以及自己的测试。两个脚本都按目录扫描，所以新增插件只需在对应分类下新建一个自包含 bundle，无需登记。
+
+## License
+
+MIT © RichardDou0607。各插件目录内的 `LICENSE` 同为 MIT。
