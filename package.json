@@ -31,5 +31,14 @@
   "license": "MIT",
   "scripts": {
     "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "directory": "composer/dsh-screenshot"
+  },
+  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/composer/dsh-screenshot#readme",
+  "bugs": {
+    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
   }
 }
