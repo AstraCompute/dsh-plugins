@@ -59,6 +59,6 @@
 
 ## 开发
 
-- 纯函数单测：`npm test`（即 `node test/unit.mjs`，15 项）。
+- 纯函数单测：`npm test`（即 `node test/unit.mjs`，30 项）。
 - 客户端 bundle 由 Host 在插件 mount 时读入内存：改完 `client.js` 后需在设置里
   停用→启用插件并刷新页面；Host 半边由 Host HMR 热加载或随应用重启生效。
