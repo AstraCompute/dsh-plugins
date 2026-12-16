@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File editing mode",
+    "description": "An agent preset for editing Word, PowerPoint, Excel, PDF, and LaTeX documents. It bundles the doc-edit skill, deterministic structural validation (doc_validate), log-aware LaTeX builds (latex_build), page-level PDF editing (pdf_edit), and a post-edit visual and formula verification gate. Structural checks do not replace rendered visual inspection."
+  }
+}
