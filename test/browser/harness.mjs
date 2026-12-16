@@ -213,8 +213,11 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
     // ?packs=none renders the "no booster pack" branch.
     if (params.get("packs") === "none") { MOCK.snapshot.quota.glm.addOns.boosterPacks = []; MOCK.snapshot.quota.glm.addOns.boosterRemaining = { remainingPercent: null, packageCount: 0, unusedPackCount: 0, nearestExpireTime: null }; }
     let fetches = 0;
+    // ?race=<n> mimics the startup race: the first n requests hit the static fallback (405).
+    let raceLeft = Number(params.get("race") ?? 0);
     window.fetch = async (url, opts) => {
       fetches++;
+      if (raceLeft > 0) { raceLeft--; return new Response("", { status: 405 }); }
       const body = JSON.parse(opts.body);
       (__harness.bodies ??= []).push(body);
       let value;

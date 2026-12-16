@@ -53,7 +53,7 @@ export const ROUTE = "/dsh-usage-meter";
 /** Package version reported by `inspect`. */
 export const VERSION = "1.0.0";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-15.24";
+export const BUILD = "2026-12-16.01";
 /** Upper bound on one request body (no images ride this route). */
 const MAX_BODY_BYTES = 64 * 1024;
 /** Stored sessions one history scan reads at most. */

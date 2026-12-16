@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-15.24";
+		const BUILD = "2026-12-16.01";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -692,23 +692,46 @@ button.dum-pill{cursor:pointer}
 			for (const listener of set) listener();
 		}
 
+		// Right after the GUI opens, the page can ask before the Host has registered
+		// the route (the static fallback answers POST with 405). Retry those
+		// startup-transient statuses (and network failures) briefly before
+		// surfacing an error, so the first paint never shows "update failed".
+		const RETRY_STATUS = new Set([404, 405, 502, 503, 504]);
+		const RETRY_DELAYS = [250, 500, 1000, 2000, 3000];
+		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 		async function request(body) {
-			const response = await fetch(ROUTE, {
-				method: "POST",
-				credentials: "same-origin",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(body),
-			});
-			let envelope = null;
-			try {
-				envelope = await response.json();
-			} catch {
-				envelope = null;
+			for (let attempt = 0; ; attempt += 1) {
+				let response;
+				try {
+					response = await fetch(ROUTE, {
+						method: "POST",
+						credentials: "same-origin",
+						headers: { "content-type": "application/json" },
+						body: JSON.stringify(body),
+					});
+				} catch (failure) {
+					if (attempt < RETRY_DELAYS.length) {
+						await wait(RETRY_DELAYS[attempt]);
+						continue;
+					}
+					throw failure;
+				}
+				if (RETRY_STATUS.has(response.status) && attempt < RETRY_DELAYS.length) {
+					await wait(RETRY_DELAYS[attempt]);
+					continue;
+				}
+				let envelope = null;
+				try {
+					envelope = await response.json();
+				} catch {
+					envelope = null;
+				}
+				if (envelope && envelope.ok === true) return envelope.value;
+				const error = new Error(envelope?.error?.message ?? "HTTP " + String(response.status));
+				error.code = envelope?.error?.code;
+				throw error;
 			}
-			if (envelope && envelope.ok === true) return envelope.value;
-			const error = new Error(envelope?.error?.message ?? "HTTP " + String(response.status));
-			error.code = envelope?.error?.code;
-			throw error;
 		}
 
 		function refresh(key) {
