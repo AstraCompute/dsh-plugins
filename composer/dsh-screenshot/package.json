@@ -1,0 +1,35 @@
+{
+  "name": "dsh-screenshot",
+  "version": "0.2.0",
+  "private": true,
+  "description": "DeepSeek Harness 截图插件：点击输入框「＋」选截图，框选后图片直接进入会话输入框（macOS 系统框选 / Windows 整屏抓取 + 应用内裁剪，含隐藏本窗口）。",
+  "type": "module",
+  "main": "plugins/dsh-screenshot/lib/entry.js",
+  "exports": {
+    ".": "./plugins/dsh-screenshot/lib/entry.js",
+    "./client": "./plugins/dsh-screenshot/lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  }
+}
