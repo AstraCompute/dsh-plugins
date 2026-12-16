@@ -17,8 +17,8 @@
 - 其余行为与官方一致：折叠计数、图片/文件预览、插话发送、发送中占位、
   仅运行中可插话、子代理会话限制等。
 
-> v1.1.0 的排序/暂停/撤销功能设计参考了对 ZCode / ChatGPT(Codex) 队列管理的逆向分析，
-> 详见工作区根目录 `ZCODE-CHATGPT-QUEUE-RE.md`；v1.2.0 在此基础上支持图片附件编辑。
+> v1.1.0 的排序/暂停/撤销功能设计参考了对 ZCode / ChatGPT(Codex) 队列管理的逆向分析
+> （分析报告未随仓库分发）；v1.2.0 在此基础上支持图片附件编辑。
 
 ## 实现方式（为什么不用改官方包）
 
@@ -29,7 +29,10 @@
 
 ## 安装 / 卸载
 
-- 安装：用 DSH「设置 → 插件」安装本目录（绝对路径），或通过 Plugin Manager RPC 安装。
+- 安装：DSH「设置 → 插件 → 添加插件」，地址填
+  `github:RichardDou0607/dsh-plugins#path:/composer/dsh-queue-plus`（跟随合集仓库的 `main`）
+  或 `github:RichardDou0607/dsh-plugins#dsh-queue-plus`（按插件分支，分支根目录就是本包）；
+  本地开发填本目录绝对路径（软链安装），或通过 Plugin Manager RPC 安装。
   安装后刷新一次页面（`Cmd+R`）即可看到新的 QueueDock。
 - 卸载/停用：设置 → 插件里停用或移除本插件。排队消息与日志不受影响；
   停用后 QueueDock 立即回到官方实现（官方限制也随之回来）。
@@ -56,6 +59,6 @@
 
 ## 开发
 
-- 纯函数单测：`node queue-plus/test/unit.mjs`（15 项）。
+- 纯函数单测：`npm test`（即 `node test/unit.mjs`，15 项）。
 - 客户端 bundle 由 Host 在插件 mount 时读入内存：改完 `client.js` 后需在设置里
   停用→启用插件并刷新页面；Host 半边由 Host HMR 热加载或随应用重启生效。

@@ -18,7 +18,8 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
@@ -31,5 +32,17 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "scripts": {
+    "test": "node test/unit.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "directory": "composer/dsh-queue-plus"
+  },
+  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/composer/dsh-queue-plus#readme",
+  "bugs": {
+    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
   }
 }
