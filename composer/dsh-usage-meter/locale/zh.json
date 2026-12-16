@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "用量计数器",
+    "description": "不替换官方统计：输入框下方新增两粒药丸——① 峰值 tok/s（单次请求的最快输出速度，本会话与全程，点开看该步输出、解码用时、模型并可重置）；② 项目 Token（按会话所在目录累计所有会话的输入/缓存/输出用量，可一键扫描历史会话补齐）；右侧 Session 面板「环境」下方新增「套餐与余额」分区，平铺 GLM Coding Plan 的 5 小时/本周额度进度与重置倒计时、DeepSeek 账户余额，可立即刷新、管理 API Key（存在 Harness 凭据中）。关闭插件后全部消失，数据保留在 DSH_HOME/usage-meter/state.json。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
