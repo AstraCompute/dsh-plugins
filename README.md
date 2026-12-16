@@ -44,6 +44,10 @@ API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_
 
 - 每日用量分区汇总行：`本月 X tok · 今日 Y tok · 日均 Z · N 个模型`（今日 = 北京时区当天各模型 token 合计，随 60 秒轮询更新）。
 
+## 启动顺序
+
+所有对 Host 服务的依赖都用 `ctx.inject([...], scope => scope.effect(...))` 声明（`webServer` 路由注册、`sessionData` 历史回填），不在 apply 时用一次性的 `ctx.get(...)` 判断——插件可能比这些服务更早激活，一次性读取会拿到 `undefined` 且永不重试。配额首次探测若查到「未配置」，启动 5s 后会再探测一次（凭据服务可能稍后才就绪）。
+
 ## 路由注册
 
 Host 端 HTTP 路由通过 `ctx.inject(["webServer"], scope => scope.effect(() => scope.webServer.register({ kind: "exact", path: "/dsh-usage-meter", handler })))` 注册（与官方插件一致）。**不要用一次性的 `ctx.get("webServer")`**——那会在插件比 webServer fiber 更早 apply 时拿到 `undefined` 并永远不注册，页面所有请求都落到静态 fallback 而返回 HTTP 405。

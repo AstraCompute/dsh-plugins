@@ -53,7 +53,7 @@ export const ROUTE = "/dsh-usage-meter";
 /** Package version reported by `inspect`. */
 export const VERSION = "1.0.0";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-16.02";
+export const BUILD = "2026-12-16.03";
 /** Upper bound on one request body (no images ride this route). */
 const MAX_BODY_BYTES = 64 * 1024;
 /** Stored sessions one history scan reads at most. */
@@ -363,8 +363,7 @@ export function apply(ctx, config) {
 		// The daily aggregate covers every model of every provider from DSH's
 		// stored sessions, not just what happened since this Host started: one
 		// backfill per 12 h, off the activation path.
-		const backfillDaily = async () => {
-			const sessionData = ctx.get?.("sessionData");
+		const backfillDaily = async (sessionData) => {
 			if (sessionData?.open === undefined) return;
 			if (typeof state.dailyBackfillAt === "number" && Date.now() - state.dailyBackfillAt < 12 * 60 * 60_000) return;
 			try {
@@ -374,10 +373,23 @@ export function apply(ctx, config) {
 				// keep whatever the live feed already counted
 			}
 		};
-		const backfillTimer = setTimeout(() => {
-			void backfillDaily();
-		}, 1500);
-		backfillTimer.unref?.();
+		const scheduleBackfill = (sessionData) => {
+			const timer = setTimeout(() => {
+				void backfillDaily(sessionData);
+			}, 1500);
+			timer.unref?.();
+			return () => clearTimeout(timer);
+		};
+		// sessionData may become active after the plugin applies (fresh machine,
+		// service restart). ctx.inject runs once it is there — a one-shot
+		// ctx.get("sessionData") at 1.5 s would silently skip the backfill forever.
+		if (typeof ctx.inject === "function") {
+			ctx.inject(["sessionData"], (scope) => {
+				scope.effect(() => scheduleBackfill(scope.sessionData), "usage-meter: daily backfill");
+			});
+		} else {
+			ctx.effect(() => scheduleBackfill(ctx.get?.("sessionData")), "usage-meter: daily backfill");
+		}
 
 	/* ---------------------------- quota ---------------------------- */
 
@@ -523,6 +535,15 @@ export function apply(ctx, config) {
 	// window is ten minutes, which would leave a freshly reloaded Host without
 	// reset cards / booster packs until the first client tick).
 	refreshQuota(false, 60_000).catch(() => {});
+	// The credentials service may still be activating during the first probe (the
+	// key then silently falls back to the launching environment). If a provider
+	// came out unconfigured, re-probe once shortly after startup.
+	const quotaRecheck = setTimeout(() => {
+		const q = state.quota;
+		if (q.glmConfigured === false || q.deepseekConfigured === false) refreshQuota(false).catch(() => {});
+	}, 5000);
+	quotaRecheck.unref?.();
+	ctx.effect(() => () => clearTimeout(quotaRecheck), "usage-meter: quota startup re-check");
 
 	/* ---------------------------- views ---------------------------- */
 

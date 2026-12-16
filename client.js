@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-16.02";
+		const BUILD = "2026-12-16.03";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;

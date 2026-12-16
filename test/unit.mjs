@@ -134,8 +134,16 @@ test("normalizeCwd matches the shipped JSONL project directory names", () => {
 	assert.equal(normalizeCwd("/Users/richard_dou/Desktop/插件工厂"), "--Users-richard_dou-Desktop-~63D2~4EF6~5DE5~5382--");
 	assert.equal(normalizeCwd("/Users/richard_dou/Desktop/IDE开发"), "--Users-richard_dou-Desktop-IDE~5F00~53D1--");
 	assert.equal(normalizeCwd("/home/me/proj"), "--home-me-proj--");
-	assert.equal(normalizeCwd(""), "_no-cwd_");
-	assert.equal(normalizeCwd(undefined), "_no-cwd_");
+	assert.equal(normalizeCwd(""), "_no-cwd");
+	assert.equal(normalizeCwd(undefined), "_no-cwd");
+	// Shipped projectKey parity: drive colon, collapsed separator runs, ~ escape, padding, spaces.
+	assert.equal(normalizeCwd("C:\\Users\\me\\proj"), "--C-Users-me-proj--");
+	// A trailing separator stays as a hyphen in the shipped key (only leading `-` is stripped).
+	assert.equal(normalizeCwd("/home//me/proj/"), "--home-me-proj---");
+	assert.equal(normalizeCwd("/home//me/proj"), "--home-me-proj--");
+	assert.equal(normalizeCwd("/home/me/~x"), "--home-me-~007Ex--");
+	assert.equal(normalizeCwd("/Users/me/My Docs"), "--Users-me-My~0020Docs--");
+	assert.equal(normalizeCwd("///"), "--root--");
 });
 
 test("formatters stay compact and honest", () => {
@@ -615,17 +623,18 @@ test("apply resolves the HTTP route through ctx.inject(webServer) so a late webS
 	try {
 		const { apply } = await import("../index.js");
 		const cleanups = [];
-		let injected = null;
+		const injections = [];
 		const ctx = {
 			effect(fn) { const r = fn(); cleanups.push(() => { if (typeof r === "function") r(); }); return r; },
 			on() { return () => {}; },
 			get() { return undefined; },
-			inject(names, callback) { injected = { names, callback }; },
+			inject(names, callback) { injections.push({ names, callback }); },
 			sessions: { list: () => [], get: () => undefined },
 		};
 		apply(ctx, { stateFile: "state.json" });
 		// The plugin applied BEFORE webServer existed: nothing is registered yet.
-		assert.ok(injected !== null, "webServer is requested through ctx.inject");
+		const injected = injections.find((entry) => entry.names.includes("webServer"));
+		assert.ok(injected !== undefined, "webServer is requested through ctx.inject");
 		assert.deepEqual(injected.names, ["webServer"]);
 		// Later the webServer fiber becomes active: Cordis calls the injection
 		// callback with a scoped context; the route is registered then.
@@ -649,6 +658,38 @@ test("apply resolves the HTTP route through ctx.inject(webServer) so a late webS
 		assert.equal(calls[0][0], 405);
 		assert.equal(disposed, false);
 		for (const cleanup of cleanups) cleanup();
+	} finally {
+		if (previousHome === undefined) delete process.env.DSH_HOME;
+		else process.env.DSH_HOME = previousHome;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("apply asks for sessionData through ctx.inject and backfills history once it is available", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-backfill-"));
+	fs.mkdirSync(path.join(root, "sessions"), { recursive: true });
+	const previousHome = process.env.DSH_HOME;
+	process.env.DSH_HOME = root;
+	try {
+		const { apply } = await import("../index.js");
+		const cleanups = [];
+		const injections = [];
+		const ctx = {
+			effect(fn) { const r = fn(); cleanups.push(() => { if (typeof r === "function") r(); }); return r; },
+			on() { return () => {}; },
+			get() { return undefined; },
+			inject(names, callback) { injections.push({ names, callback }); },
+			sessions: { list: () => [], get: () => undefined },
+		};
+		apply(ctx, { stateFile: "state.json" });
+		const injected = injections.find((entry) => entry.names.includes("sessionData"));
+		assert.ok(injected !== undefined, "sessionData is requested through ctx.inject");
+		// The service becomes active later: the scoped callback schedules the backfill.
+		injected.callback({ effect: (fn) => fn(), sessionData: { open: async () => { throw new Error("no sessions"); } } });
+		await new Promise((resolve) => setTimeout(resolve, 1800));
+		for (const cleanup of cleanups) cleanup();
+		const persisted = JSON.parse(fs.readFileSync(path.join(root, "state.json"), "utf8"));
+		assert.equal(typeof persisted.dailyBackfillAt, "number", "backfill ran after sessionData became available");
 	} finally {
 		if (previousHome === undefined) delete process.env.DSH_HOME;
 		else process.env.DSH_HOME = previousHome;
