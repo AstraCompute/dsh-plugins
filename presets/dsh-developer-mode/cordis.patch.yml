@@ -124,8 +124,9 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              - id: tool-subagent-list-agents
-                name: '@deepseek-ai/dsh-tool-subagent-control/list-agents'
+              # DSH 0.2.2-rc.1 移除了 @deepseek-ai/dsh-tool-subagent-control/list-agents
+              # 子路径导出（list_agents 已并入主插件），旧版独立的 list-agents 行会让
+              # 整个「开发者模式」预设被判为 broken，进而导致新会话无法创建。
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
