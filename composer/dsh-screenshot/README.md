@@ -20,8 +20,9 @@
 ## 仓库结构
 
     .
+    ├── package.json                  插件包清单：dsh.bundle 组合包 + dsh.client 浏览器半份
+    ├── cordis.patch.yml              组合包 patch：把插件本体挂进 host loader
     ├── plugins/dsh-screenshot/          插件本体
-    │   ├── package.json                 dsh.client 声明 + exports["./client"]
     │   ├── lib/entry.js                 挂载入口（mtime 版本号动态 import，绕开 ESM 旧构建缓存）
     │   ├── lib/index.js                 宿主半份：心跳 + /dsh-screenshot/* 路由 + 隐藏窗口
     │   ├── lib/client.js                浏览器半份：菜单贡献 + 捕获管线 + 裁剪层 + 注入输入框
@@ -31,12 +32,11 @@
     │   ├── mount.sh / unmount.sh       上面脚本的薄封装
     │   ├── verify.sh                    一键自检（文件、挂载、心跳、在线路由、全量测试；需 bash）
     │   └── verify-host-resolution.mjs   复核宿主扫描前置条件
-    ├── tests/
-    │   ├── loader-sim.test.mjs          客户端半份 32 项（模拟 loader、捕获管线、全屏裁剪、入框链路、地理计算）
-    │   ├── host-route.test.mjs          宿主路由 14 项（越权来源、方法、守卫头、平台能力、macOS 辅助函数）
-    │   ├── windows-contract.test.mjs      Windows 契约 2 项（伪装 win32 驱动真实宿主路由）
-    │   └── patch-entry.test.mjs          补丁层精确编辑 5 项
-    └── 开发规划.md                       可行性分析、集成点考证、开发计划与实施状态
+    └── tests/
+        ├── loader-sim.test.mjs          客户端半份 32 项（模拟 loader、捕获管线、全屏裁剪、入框链路、地理计算）
+        ├── host-route.test.mjs          宿主路由 14 项（越权来源、方法、守卫头、平台能力、macOS 辅助函数）
+        ├── windows-contract.test.mjs    Windows 契约 2 项（伪装 win32 驱动真实宿主路由）
+        └── patch-entry.test.mjs          补丁层精确编辑 5 项
 
 ## 安装
 
@@ -45,12 +45,13 @@
 仓库根就是插件包（声明了 `dsh.bundle` 组合包 + `dsh.client` 浏览器半份），可直接被 Harness 的插件安装器识别：
 
 1. 打开 **设置 → 插件 → 「添加插件」**；
-2. 在「包名或地址」里填本仓库地址：`https://github.com/RichardDou0607/dsh-screenshot`
-   （等价的简写：`github:RichardDou0607/dsh-screenshot`）；
+2. 在「包名或地址」里填本仓库地址（二选一）：
+   `github:RichardDou0607/dsh-plugins#path:/composer/dsh-screenshot`（跟随合集仓库的 `main`），
+   或 `github:RichardDou0607/dsh-plugins#dsh-screenshot`（按插件分支安装，分支根目录就是本包）；
 3. 点「安装」，完成后按提示启用；若菜单里还没出现「截图」，重启一次 Harness；
 4. 之后在 **设置 → 插件列表** 中可以看到它的运行状态，并随时启停 / 卸载。
 
-本地开发时，第 2 步改填本机仓库的绝对路径（例如 `/Users/you/dsh-screenshot`），会用软链方式安装，改代码即时生效。
+本地开发时，第 2 步改填本机插件目录的绝对路径（例如 `/Users/you/dsh-plugins/composer/dsh-screenshot`），会用软链方式安装，改代码即时生效。
 
 > **Windows 安装前提**：插件管理器走 pnpm 的 git 安装，机器上需要有 **git** 与 **Node 22+**（Harness 安装包自带运行时，通常无需另装）。
 > 不想装 git 的话，把仓库下载成 zip 解压，第 2 步填解压后的本地绝对路径即可（`D:\tools\dsh-screenshot` 这种形式也支持）。
