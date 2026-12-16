@@ -1,0 +1,35 @@
+{
+  "name": "dsh-queue-plus",
+  "version": "1.2.1",
+  "private": true,
+  "type": "module",
+  "description": "排队消息增强：修改排队消息的图片附件（删除/替换/新增）、编辑文字、拖拽排序、暂停/继续、撤销删除。Edit queued-message images and text, drag/reorder, pause/resume, undo deletes.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+# dsh-queue-plus bundle patch: registers the plugin row.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+- insert:
+    - id: queue-plus
+      name: 'dsh-queue-plus'
