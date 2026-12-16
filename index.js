@@ -53,7 +53,7 @@ export const ROUTE = "/dsh-usage-meter";
 /** Package version reported by `inspect`. */
 export const VERSION = "1.0.0";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-16.01";
+export const BUILD = "2026-12-16.02";
 /** Upper bound on one request body (no images ride this route). */
 const MAX_BODY_BYTES = 64 * 1024;
 /** Stored sessions one history scan reads at most. */
@@ -766,11 +766,23 @@ export function apply(ctx, config) {
 		}
 	}
 
-	const webServer = ctx.get?.("webServer");
-	if (webServer?.register !== undefined) {
-		ctx.effect(() => webServer.register({ kind: "exact", path: ROUTE, handler: handleRequest }), "usage-meter: HTTP route");
+	// Register the HTTP route through a webServer dependency injection, like the
+	// shipped Host plugins do. Reading ctx.get("webServer") once at apply time was
+	// a startup race: the plugin could apply before the webServer fiber became
+	// active, get undefined, and never register — every Client request then hit
+	// the static fallback and came back HTTP 405 until the plugin was toggled.
+	// ctx.inject runs the callback when webServer is available and re-runs it if
+	// the service restarts, so the route is always registered.
+	const registerRoute = (scope) => {
+		scope.effect(() => scope.webServer.register({ kind: "exact", path: ROUTE, handler: handleRequest }), "usage-meter: HTTP route");
+	};
+	if (typeof ctx.inject === "function") {
+		ctx.inject(["webServer"], (scope) => registerRoute(scope));
 	} else {
-		console.warn("[usage-meter] webServer unavailable; the Client half cannot reach the Host");
+		// Minimal contexts (unit tests) may expose only ctx.get.
+		const webServer = ctx.get?.("webServer");
+		if (webServer?.register !== undefined) registerRoute({ effect: ctx.effect, webServer });
+		else console.warn("[usage-meter] webServer unavailable; the Client half cannot reach the Host");
 	}
 }
 

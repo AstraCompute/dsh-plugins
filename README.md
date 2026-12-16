@@ -44,6 +44,10 @@ API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_
 
 - 每日用量分区汇总行：`本月 X tok · 今日 Y tok · 日均 Z · N 个模型`（今日 = 北京时区当天各模型 token 合计，随 60 秒轮询更新）。
 
+## 路由注册
+
+Host 端 HTTP 路由通过 `ctx.inject(["webServer"], scope => scope.effect(() => scope.webServer.register({ kind: "exact", path: "/dsh-usage-meter", handler })))` 注册（与官方插件一致）。**不要用一次性的 `ctx.get("webServer")`**——那会在插件比 webServer fiber 更早 apply 时拿到 `undefined` 并永远不注册，页面所有请求都落到静态 fallback 而返回 HTTP 405。
+
 ## 数据
 
 `$DSH_HOME/usage-meter/state.json`：每会话水位 / 峰值、每项目累计、全程峰值、最近一次套餐读数。节流 2 s 原子写，卸载时同步落盘。

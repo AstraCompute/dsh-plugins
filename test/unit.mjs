@@ -607,3 +607,51 @@ test("live session events advance the daily watermark across non-usage events an
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
+
+test("apply resolves the HTTP route through ctx.inject(webServer) so a late webServer registration still happens", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-inject-"));
+	const previousHome = process.env.DSH_HOME;
+	process.env.DSH_HOME = root;
+	try {
+		const { apply } = await import("../index.js");
+		const cleanups = [];
+		let injected = null;
+		const ctx = {
+			effect(fn) { const r = fn(); cleanups.push(() => { if (typeof r === "function") r(); }); return r; },
+			on() { return () => {}; },
+			get() { return undefined; },
+			inject(names, callback) { injected = { names, callback }; },
+			sessions: { list: () => [], get: () => undefined },
+		};
+		apply(ctx, { stateFile: "state.json" });
+		// The plugin applied BEFORE webServer existed: nothing is registered yet.
+		assert.ok(injected !== null, "webServer is requested through ctx.inject");
+		assert.deepEqual(injected.names, ["webServer"]);
+		// Later the webServer fiber becomes active: Cordis calls the injection
+		// callback with a scoped context; the route is registered then.
+		const routes = [];
+		let disposed = false;
+		const scope = {
+			effect(fn) { const r = fn(); return r; },
+			webServer: { register(route) { routes.push(route); return () => { disposed = true; }; } },
+			get: ctx.get,
+		};
+		injected.callback(scope);
+		assert.equal(routes.length, 1);
+		assert.equal(routes[0].kind, "exact");
+		assert.equal(routes[0].path, "/dsh-usage-meter");
+		assert.equal(typeof routes[0].handler, "function");
+		// The route is owned by the scope: dispose runs with the effect cleanup.
+		const handler = routes[0].handler;
+		const calls = [];
+		const res = { writeHead(code, headers) { calls.push([code, headers]); }, end() {} };
+		await handler({ method: "GET" }, res);
+		assert.equal(calls[0][0], 405);
+		assert.equal(disposed, false);
+		for (const cleanup of cleanups) cleanup();
+	} finally {
+		if (previousHome === undefined) delete process.env.DSH_HOME;
+		else process.env.DSH_HOME = previousHome;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
