@@ -1,0 +1,47 @@
+# dsh-team-model bundle patch: registers the plugin row.
+#
+# The row's Host half owns no service. It (1) lets the Client module system
+# serve the browser half, which contributes the "Team model" page to Settings
+# and edits the shipped `subagent-model-selection-settings` entry through the
+# settings document, and (2) applies per-type teammate routing on
+# `agent/created`. Host services are read when used and every registration
+# sits in a `ctx.inject` scope, so a cold start (rows start before any async
+# init finishes) registers the settings route, cap guard and prompt hint too.
+#
+# `config.types` / `config.rules` seed the routing document the first time and
+# stay as the fallback while no document exists; the plugin page edits the
+# document in DSH_HOME/team-model/state.json. Example:
+#
+#   config:
+#     promptHint: true          # register a short system-prompt hint that teaches the lead to label delegations by type
+#     types:                    # matched in order by keywords in the delegation description; `preset` = Agent preset teammates of this type start with
+#       - id: explore
+#         label: 探索
+#         preset: ptc
+#         keywords: [explore, search, find, read, 调研, 探索, 搜索, 查找, 梳理]
+#       - id: build
+#         label: 构建
+#         preset: developer
+#         keywords: [build, implement, create, develop, 实现, 构建, 开发, 创建]
+#       - id: review
+#         label: 审查
+#         preset: ptc
+#         keywords: [review, check, verify, test, audit, 审查, 检查, 测试]
+#       - id: edit
+#         label: 编辑
+#         preset: file-edit
+#         keywords: [edit, modify, patch, update, fix, 编辑, 修改, 补丁, 更新, 修复]
+#     globalLimit: 8            # user's global teammate cap (omit to inherit the shipped subagent.maxActiveSubagents)
+#     limits:                    # per-lead teammate caps; may exceed globalLimit (the runtime ceiling follows max(global, caps))
+#       - lead: { provider: deepseek-account, model: deepseek-v4-pro }
+#         limit: 12
+#     pairs:                    # lead model → teammate default (every teammate this lead starts, unless a type routes it)
+#       - lead: { provider: deepseek-account, model: deepseek-v4-pro }
+#         model: { provider: deepseek-account, model: deepseek-v4-flash }
+#     rules:                    # lead model × type → teammate model (wins over the pair)
+#       - lead: { provider: deepseek-account, model: deepseek-v4-pro }
+#         type: explore
+#         model: { provider: deepseek-account, model: deepseek-v4-flash }
+- insert:
+    - id: team-model
+      name: 'dsh-team-model'
