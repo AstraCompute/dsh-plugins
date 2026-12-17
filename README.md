@@ -21,7 +21,7 @@
 
 ## 安装
 
-在 DSH 的 **Plugins › Add plugin** 里填 `github:RichardDou0607/dsh-plugins#path:/composer/dsh-usage-meter`（跟随合集仓库的 `main`）或 `github:RichardDou0607/dsh-plugins#dsh-usage-meter`（按插件分支，分支根目录就是本包）；本地开发选择本目录（软链安装），或由 agent 调用 `plugin_manager install_bundle`（target = 任一地址）。要求 DSH `^0.3.0-rc.2`。
+在 DSH 的 **Plugins › Add plugin** 里填 `github:AstraCompute/dsh-plugins#path:/composer/dsh-usage-meter`（跟随合集仓库的 `main`）或 `github:AstraCompute/dsh-plugins#dsh-usage-meter`（按插件分支，分支根目录就是本包）；本地开发选择本目录（软链安装），或由 agent 调用 `plugin_manager install_bundle`（target = 任一地址）。要求 DSH `^0.3.0-rc.2`。
 
 ## 配置（插件行的 `config`）
 
