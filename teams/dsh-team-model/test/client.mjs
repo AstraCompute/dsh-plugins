@@ -615,6 +615,37 @@ function mod_key(route) {
 	return route.provider + "\0" + route.model;
 }
 
+test("settings page: the Team-mode gate checkbox shows the saved flag and saves a change at once through saveConfig", () => {
+	const runner = makeRunner();
+	const { exports: page } = materialize(runner.React);
+	const noop = () => {};
+	const t = (key) => key;
+	const saves = [];
+	const base = { close: noop, t, saveConfig: async (patch, key) => { saves.push({ patch, key }); return null; }, loadConfig: noop, resetConfig: async () => null, addType: async () => null, setLimit: async () => null, setPair: async () => null, select: async () => null };
+	const state = (teamModeGate, status = "ready") => ({
+		form: { status: "ready", value: {}, revision: 1, writable: true },
+		catalog: { status: "ready", groups: GROUPS, failures: [] },
+		pendingKey: null,
+		config: { status, types: [], rules: [], pairs: [], recent: [], globalLimit: 8, teamModeGate, revision: 2, source: "state", saving: null, error: null },
+		limits: { status: "ready", value: { maxActiveSubagents: 5 }, writable: true, pending: false },
+		presets: { status: "ready", list: [{ id: "ptc", name: "PTC" }] },
+		compaction: { status: "ready", value: { thresholdRatio: 0.8, modelPolicies: [] }, writable: true, pending: false },
+	});
+	const gateOf = (tree) => flatten(tree).find((node) => node.type === "input" && node.props.type === "checkbox");
+	const on = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state(true)) });
+	assert.ok(flatten(on).some((node) => node.type === "span" && node.children?.[0] === "page.gateTitle"), "the switch is named");
+	assert.ok(flatten(on).some((node) => node.type === "p" && node.children?.[0] === "page.gateHint"), "and explained");
+	assert.equal(gateOf(on).props.checked, true, "on by default");
+	gateOf(on).props.onChange({ currentTarget: { checked: true } });
+	assert.deepEqual(saves, [], "re-selecting the saved value writes nothing");
+	const off = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state(false)) });
+	assert.equal(gateOf(off).props.checked, false, "the saved choice is shown");
+	gateOf(on).props.onChange({ currentTarget: { checked: false } });
+	assert.deepEqual(saves, [{ patch: { teamModeGate: false }, key: "team-mode-gate" }], "flipping the switch writes the document at once");
+	const loading = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state(true, "loading")) });
+	assert.equal(gateOf(loading).props.disabled, true, "no writes while the document is not loaded");
+});
+
 test("a saved model is called unavailable only once the catalog is ready and lacks it; a loading, failed or partly failed catalog says so itself", () => {
 	const runner = makeRunner();
 	const { exports: page } = materialize(runner.React);

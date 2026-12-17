@@ -45,7 +45,7 @@ import path from 'node:path';
 export const name = 'team-model';
 
 /** Build stamp shared with the browser half; diagnostics compare the two. */
-export const BUILD = '2026-12-16.11';
+export const BUILD = '2026-12-17.12';
 
 /** Same-origin JSON route the browser half reads and writes the document through. */
 export const ROUTE = '/dsh-team-model';
@@ -98,6 +98,13 @@ const DEFAULTS = {
 	stateFile: 'team-model/state.json',
 	/** Register a short system-prompt hint so the lead labels its delegations by type. */
 	promptHint: true,
+	/**
+	 * While the root Session's Team mode is off (the model menu's "使用智能体团队"
+	 * switch, off by default in DSH), refuse `subagent` / `subagent_fork` so the
+	 * switch really turns the team off. Without it DSH still offers plain
+	 * subagent delegation in Team-off sessions.
+	 */
+	teamModeGate: true,
 };
 
 export class TeamModelError extends Error {
@@ -407,6 +414,36 @@ export function normalizeGlobalLimit(value) {
 }
 
 /**
+ * The Team-mode gate is a plain flag: anything but a boolean is refused.
+ * @param value - the raw document / request value.
+ * @param fallback - what an omitted value means (the document: on; a write: keep it on).
+ */
+export function normalizeTeamModeGate(value, fallback = true) {
+	if (value === undefined || value === null) return fallback;
+	if (typeof value !== 'boolean') throw new TeamModelError('INVALID_DOCUMENT', 'teamModeGate 必须是布尔值');
+	return value;
+}
+
+/**
+ * Why a delegation is refused while the caller's root Session has Team mode
+ * off. The lead reads it as the tool result, so it says what to do instead.
+ */
+export const TEAM_MODE_OFF_REASON = 'Agent Teams is turned off for this session (model menu › "使用智能体团队" / Use Agent Teams), '
+	+ 'so the team-model plugin refuses subagent delegations. Carry out the work directly, '
+	+ 'or ask the user to turn Team mode on first.';
+
+/**
+ * The denial for a delegation attempted while Team mode is off, or undefined
+ * when the gate does not apply (switched off in the document, or the
+ * composition has no Team service to ask).
+ * @param teamMode - `isEnabled` of the caller's root Session, or null when unknown.
+ */
+export function teamModeDenial(teamMode, gate) {
+	if (gate !== true || teamMode !== false) return undefined;
+	return { reason: TEAM_MODE_OFF_REASON, info: { name: 'TeamModelError', code: 'TEAM_MODE_OFF', reason: TEAM_MODE_OFF_REASON } };
+}
+
+/**
  * The runtime ceiling the shipped `subagent.maxActiveSubagents` must hold so the
  * runtime never refuses below a configured cap: the global cap, or the highest
  * per-lead cap when one exceeds it. The guard enforces the per-lead/global
@@ -522,6 +559,7 @@ export function normalizeConfig(config) {
 	return {
 		stateFile: typeof raw.stateFile === 'string' && raw.stateFile.trim().length > 0 ? raw.stateFile : DEFAULTS.stateFile,
 		promptHint: raw.promptHint !== false,
+		teamModeGate: normalizeTeamModeGate(raw.teamModeGate),
 		types: normalizeTypes(raw.types ?? []),
 		rules: normalizeRules(raw.rules ?? []),
 		pairs: normalizePairs(raw.pairs ?? []),
@@ -550,6 +588,8 @@ export function decodeAction(value) {
 				limits: normalizeLimits(value.limits ?? []),
 				globalLimit: value.globalLimit === undefined ? null : normalizeGlobalLimit(value.globalLimit),
 				leads: normalizeLeads(value.leads ?? []),
+				// Omitted = keep the document's value (a write from an older page must not reset it).
+				teamModeGate: value.teamModeGate === undefined ? undefined : normalizeTeamModeGate(value.teamModeGate),
 				compaction: normalizeCompactionPatch(value.compaction),
 			};
 		}
@@ -596,6 +636,8 @@ export class DocumentStore {
 				globalLimit: normalizeGlobalLimit(parsed.globalLimit),
 				// Additive field: documents written before cards were listed load with none.
 				leads: normalizeLeads(parsed.leads ?? []),
+				// Additive field: documents written before the Team-mode gate existed keep delegations refused.
+				teamModeGate: typeof parsed.teamModeGate === 'boolean' ? parsed.teamModeGate : true,
 			};
 		} catch (error) {
 			if (error.code === 'ENOENT') return;
@@ -633,11 +675,12 @@ export class DocumentStore {
 	}
 
 	/** Atomically replace the document; returns the new revision. */
-	set(types, rules, pairs = [], limits = [], globalLimit = null, leads = []) {
+	set(types, rules, pairs = [], limits = [], globalLimit = null, leads = [], teamModeGate = true) {
 		const previous = this.state?.revision ?? 0;
 		const next = {
 			version: STATE_VERSION,
 			revision: previous + 1,
+			teamModeGate: normalizeTeamModeGate(teamModeGate),
 			types: normalizeTypes(types),
 			presetsAssigned: true,
 			rules: normalizeRules(rules),
@@ -761,8 +804,8 @@ function effectiveView(store, cfg, shippedLimit) {
 	const state = store.get();
 	const globalLimit = state !== null && state.globalLimit !== null ? state.globalLimit : (cfg.globalLimit ?? shippedLimit ?? null);
 	const base = state !== null
-		? { types: state.types, rules: state.rules, pairs: state.pairs, limits: state.limits, leads: state.leads, revision: state.revision, source: 'state' }
-		: { types: cfg.types, rules: cfg.rules, pairs: cfg.pairs, limits: cfg.limits, leads: cfg.leads, revision: 0, source: 'config' };
+		? { types: state.types, rules: state.rules, pairs: state.pairs, limits: state.limits, leads: state.leads, teamModeGate: state.teamModeGate, revision: state.revision, source: 'state' }
+		: { types: cfg.types, rules: cfg.rules, pairs: cfg.pairs, limits: cfg.limits, leads: cfg.leads, teamModeGate: cfg.teamModeGate, revision: 0, source: 'config' };
 	return { ...base, globalLimit };
 }
 
@@ -809,6 +852,20 @@ export function apply(ctx, config) {
 		return Number.isSafeInteger(value) && value >= 1 ? value : undefined;
 	};
 	const view = () => effectiveView(store, cfg, shippedCap());
+	/**
+	 * Whether the caller's root Session runs in Team mode (the model menu's
+	 * switch, logged as `team/mode`). `null` when the composition has no Team
+	 * service or it cannot answer: nothing is gated on an unknown mode.
+	 */
+	const teamModeOf = (agent) => {
+		const teams = service('agentTeams');
+		if (teams === undefined || typeof teams.isEnabled !== 'function') return null;
+		try {
+			return teams.isEnabled(agent) === true;
+		} catch {
+			return null;
+		}
+	};
 	/**
 	 * Keep the shipped `subagent.maxActiveSubagents` at the runtime ceiling so a
 	 * per-lead cap above the global one is honoured by the runtime. Writes only
@@ -973,6 +1030,10 @@ export function apply(ctx, config) {
 				if (execution.name !== 'subagent' && execution.name !== 'subagent_fork') return undefined;
 				const caller = execution.agent;
 				if (caller === undefined) return undefined;
+				// The session's Team switch comes first: with Team off there is no
+				// team to size, so the delegation is refused outright.
+				const off = teamModeDenial(teamModeOf(caller), view().teamModeGate);
+				if (off !== undefined) return off;
 				const subagents = ctx.get('subagents');
 				if (subagents === undefined) return undefined;
 				const root = subagents.rootOf(caller);
@@ -1010,7 +1071,9 @@ export function apply(ctx, config) {
 			hintDispose = systemPrompt.section({
 				name: 'team-model:types',
 				order: systemPrompt.getSectionOrder('TOOL_SUBAGENT') + 5,
-				text: (context) => (context.agent?.session?.header?.origin === 'subagent' ? '' : promptHintText(types)),
+				// Team mode off (DSH's own switch) hides the hint too: the lead
+				// must not be taught to label delegations it is refused anyway.
+				text: (context) => (context.agent?.session?.header?.origin === 'subagent' || teamModeOf(context.agent) === false ? '' : promptHintText(types)),
 				retirement: 'The teammate-type routing hints no longer apply.',
 			});
 		};
@@ -1037,7 +1100,7 @@ export function apply(ctx, config) {
 				}
 				// The first write pins the inherited global cap, so a later ceiling raise never reads back as the user's value.
 				const globalLimit = input.globalLimit ?? current.globalLimit ?? undefined;
-				const revision = store.set(input.types, input.rules, input.pairs, input.limits, globalLimit, input.leads);
+				const revision = store.set(input.types, input.rules, input.pairs, input.limits, globalLimit, input.leads, input.teamModeGate ?? current.teamModeGate);
 				refreshHint();
 				await syncCeiling();
 				await applyCompaction(input.compaction);

@@ -14,6 +14,7 @@
 #
 #   config:
 #     promptHint: true          # register a short system-prompt hint that teaches the lead to label delegations by type
+#     teamModeGate: true        # while the root Session's Team mode (model menu › 使用智能体团队) is off: no type hint, and subagent / subagent_fork are refused
 #     types:                    # matched in order by keywords in the delegation description; `preset` = Agent preset teammates of this type start with
 #       - id: explore
 #         label: 探索

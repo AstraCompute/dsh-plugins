@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
 		const { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-16.11";
+		const BUILD = "2026-12-17.12";
 		const NS = "team-model";
 		/** Package name; keys the plugin-page configuration section. */
 		const PACKAGE = "dsh-team-model";
@@ -134,6 +134,8 @@ window.__ModuleLoader__.load({
 				"以下情况不处理：subagent_fork 分叉出的成员（共享对话，只能跟主模型）、恢复的成员、规则里的模型不在目录中。"
 			],
 			"page.howCheck": "想知道某次委派有没有生效，看下面的「最近分流记录」。",
+			"page.gateTitle": "「智能体团队」关闭时禁止委派",
+			"page.gateHint": "模型菜单里的「使用智能体团队」开关关闭时，本插件不再给主 Agent 注入类型提示，并拒绝 subagent / subagent_fork（主 Agent 会收到「团队已关闭」并自行完成工作）；打开开关后恢复分流。关掉本项则保留 DSH 原生行为：团队关闭时仍可用普通子代理。",
 			"recent.title": "最近分流记录",
 			"recent.hint": "Host 最近 30 次成员启动的归类结果与原因（本进程内，重启后清空）。",
 			"recent.empty": "还没有记录。让主 Agent 用 subagent 委派一个描述以类型关键字开头的任务（例如「Explore: …」）试试。",
@@ -247,6 +249,8 @@ window.__ModuleLoader__.load({
 				"Left alone: teammates forked with subagent_fork (they share the conversation), resumed teammates, and routes missing from the catalog."
 			],
 			"page.howCheck": "To see whether a delegation took effect, check \"Recent routing\" below.",
+			"page.gateTitle": "Refuse delegations while Agent Teams is off",
+			"page.gateHint": "While the model menu's \"Use Agent Teams\" switch is off, this plugin withholds the teammate-type hint and refuses subagent / subagent_fork (the lead is told Team mode is off and works on its own); turning the switch on restores routing. Off: DSH's stock behaviour stays, so plain subagents remain available with Team off.",
 			"recent.title": "Recent routing",
 			"recent.hint": "The Host's last 30 teammate starts with their classification and outcome (in-memory; cleared on restart).",
 			"recent.empty": "No records yet. Have the lead delegate a task whose description starts with a type keyword (for example \"Explore: …\").",
@@ -348,6 +352,9 @@ window.__ModuleLoader__.load({
 .dtm-card:first-child{border-top:none;padding-top:0}
 .dtm-page h4{margin:0 0 4px;font-size:13px;font-weight:500;line-height:20px}
 .dtm-pageHint{margin:0 0 8px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;overflow-wrap:anywhere}
+.dtm-gate{display:flex;align-items:flex-start;gap:8px;margin:0 0 2px;color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;cursor:pointer}
+.dtm-gate input{flex:0 0 auto;margin:4px 0 0;accent-color:var(--dsw-alias-state-business-primary)}
+.dtm-gate:has(input:disabled){opacity:.6;cursor:default}
 .dtm-table{display:grid;grid-template-columns:minmax(72px,110px) minmax(80px,140px) minmax(160px,1fr) minmax(120px,150px) 28px;gap:6px;align-items:center;min-width:0}
 .dtm-table .dtm-select{height:28px;padding-right:4px}
 .dtm-tableHead{color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;padding:0 2px}
@@ -709,7 +716,7 @@ window.__ModuleLoader__.load({
 				// Compaction thresholds come from the Agent preset declarations (read view) and are
 				// written through the same route; `served` is false when no preset carries the row.
 				compaction: { status: "unavailable", value: undefined, writable: false, pending: false, presets: [] },
-				config: { status: "idle", types: EMPTY_TYPES, rules: [], pairs: [], limits: [], globalLimit: null, leads: [], recent: [], revision: 0, source: "config", saving: null, error: null },
+				config: { status: "idle", types: EMPTY_TYPES, rules: [], pairs: [], limits: [], globalLimit: null, leads: [], teamModeGate: true, recent: [], revision: 0, source: "config", saving: null, error: null },
 			});
 		let catalogGeneration = 0;
 		let catalogRetry;
@@ -816,6 +823,7 @@ window.__ModuleLoader__.load({
 						limits: Array.isArray(value?.limits) ? value.limits : [],
 						globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : null,
 						leads: Array.isArray(value?.leads) ? value.leads.filter((lead) => lead && typeof lead.provider === "string" && typeof lead.model === "string") : [],
+						teamModeGate: value?.teamModeGate !== false,
 						recent: Array.isArray(value?.recent) ? value.recent : [],
 						revision: Number.isSafeInteger(value?.revision) ? value.revision : 0,
 						source: value?.source === "state" ? "state" : "config",
@@ -843,7 +851,7 @@ window.__ModuleLoader__.load({
 			async function saveConfig(patch, saving) {
 				if (disposed) return "disposed";
 				const current = store.getSnapshot().config;
-				const next = { types: current.types, rules: current.rules, pairs: current.pairs, limits: current.limits, globalLimit: current.globalLimit, leads: current.leads, ...patch };
+				const next = { types: current.types, rules: current.rules, pairs: current.pairs, limits: current.limits, globalLimit: current.globalLimit, leads: current.leads, teamModeGate: current.teamModeGate !== false, ...patch };
 				store.update((state) => ({ ...state, config: { ...state.config, saving: saving ?? true, error: null } }));
 				try {
 					const value = await request({ action: "write", expectedRevision: current.revision, ...next });
@@ -861,6 +869,7 @@ window.__ModuleLoader__.load({
 							limits: Array.isArray(value?.limits) ? value.limits : next.limits,
 							globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : next.globalLimit,
 							leads: Array.isArray(value?.leads) ? value.leads : next.leads,
+							teamModeGate: typeof value?.teamModeGate === "boolean" ? value.teamModeGate : next.teamModeGate,
 							recent: Array.isArray(value?.recent) ? value.recent : current.recent,
 							revision: Number.isSafeInteger(value?.revision) ? value.revision : current.revision + 1,
 							source: value?.source === "state" ? "state" : "config",
@@ -917,6 +926,7 @@ window.__ModuleLoader__.load({
 							limits: Array.isArray(value?.limits) ? value.limits : [],
 							globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : null,
 							leads: Array.isArray(value?.leads) ? value.leads : [],
+							teamModeGate: value?.teamModeGate !== false,
 							recent: Array.isArray(value?.recent) ? value.recent : [],
 							revision: Number.isSafeInteger(value?.revision) ? value.revision : 0,
 							source: value?.source === "state" ? "state" : "config",
@@ -1151,8 +1161,9 @@ window.__ModuleLoader__.load({
 			const ratioInputId = useId();
 			const [limitBusy, setLimitBusy] = useState(false);
 			const [limitStatus, setLimitStatus] = useState(null);
-			const [ratioBusy, setRatioBusy] = useState(false);
-			const [ratioStatus, setRatioStatus] = useState(null);
+		const [ratioBusy, setRatioBusy] = useState(false);
+		const [ratioStatus, setRatioStatus] = useState(null);
+		const [gateStatus, setGateStatus] = useState(null);
 			const config = state.config;
 			const groups = state.catalog.groups;
 			// "Saved but currently unavailable" is a claim about the catalog: it is only true once
@@ -1326,6 +1337,13 @@ window.__ModuleLoader__.load({
 				const failure = await props.setCompactionGlobal(ratio);
 				setRatioBusy(false);
 				if (failure !== null) setRatioStatus({ tone: "error", text: failure === "unavailable" || failure === "refused" || failure === "invalid" || failure === "disposed" ? t("compaction.unavailable") : t("compaction.save.failed", { message: failure }) });
+			};
+			// The Team-mode gate is saved at once like the caps: it is one flag in the same document.
+			const commitGate = async (checked) => {
+				if (checked === (config.teamModeGate !== false)) return;
+				setGateStatus(null);
+				const failure = await saveConfig({ teamModeGate: checked }, "team-mode-gate");
+				if (failure !== null) setGateStatus({ tone: "error", text: failure === "conflict" ? t("types.save.conflict") : failure === "unavailable" || failure === "refused" || failure === "disposed" ? t("save.unavailable") : t("types.save.failed", { message: failure }) });
 			};
 
 			return h("div", { className: "dtm-page", "data-dtm-page": "team-model" },
@@ -1532,6 +1550,12 @@ window.__ModuleLoader__.load({
 				),
 				h("section", { className: "dtm-card" },
 					h("h4", null, t("page.howTitle")),
+					h("label", { className: "dtm-gate", "data-dtm-gate": "" },
+						h("input", { type: "checkbox", checked: config.teamModeGate !== false, disabled: config.status !== "ready" || saving, onChange: (event) => { void commitGate(event.currentTarget.checked); } }),
+						h("span", null, t("page.gateTitle")),
+					),
+					h("p", { className: "dtm-pageHint" }, t("page.gateHint")),
+					gateStatus === null ? null : h("p", { className: "dtm-pageHint", "data-tone": gateStatus.tone, role: "status" }, gateStatus.text),
 					h("ol", { className: "dtm-steps" }, (Array.isArray(t("page.howSteps")) ? t("page.howSteps") : [t("page.howSteps")]).map((step, index) => h("li", { key: index }, step))),
 					h("p", { className: "dtm-pageHint" }, t("page.howCheck")),
 				),

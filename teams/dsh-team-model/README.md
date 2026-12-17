@@ -10,8 +10,11 @@ Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) A
 | **按主模型配置成员模型**：子代理默认模型 + 子代理「类型」模型 | 设置 › 团队模型 › 按主模型配置成员模型（每个主模型一张卡；团队成员类型卡片里一键加预置类型） | 新启动的成员在第一步之前切到指定模型 |
 | **团队规模**（同时运行上限）：全局 + 每套配置可单独设（默认继承，可超过全局） | 设置 › 团队模型 › 团队规模（全局步进器）+ 每张配置卡「成员上限」 | 对所有会话立即生效 |
 | **自动上下文压缩百分比**：全局 + 每套配置可单独设（默认继承） | 设置 › 团队模型 › 自动上下文压缩（全局）+ 每张配置卡「压缩百分比」 | 写入 Agent 预设声明，对新会话生效（已打开的会话不变） |
+| **「智能体团队」关闭时禁止委派**（默认开） | 设置 › 团队模型 › 它是怎么生效的 › 复选框 | 对所有会话立即生效 |
 
 成员模型的优先级（高 → 低）：**委派时显式指定 › 类型模型 › 该主模型的子代理默认模型 › 团队默认模型 › 跟随主模型**。
+
+**和模型菜单里「使用智能体团队」开关的关系**：DSH 的这个开关只控制共享任务板工具和团队提示，`subagent` / `subagent_fork` 本身在关闭时仍可用。本插件在开关 **关闭** 的会话里不再注入类型提示，并拒绝 `subagent` / `subagent_fork`（主 Agent 会收到「团队已关闭」并自行完成工作），所以开关关掉就是真的没有团队；开关打开后分流照常。想保留 DSH 原生行为（关闭时仍可用普通子代理）就把上面那个复选框去掉。
 
 ## 一、入口
 
@@ -70,12 +73,12 @@ Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) A
 | 数据 | 位置 | 写入通道 |
 | --- | --- | --- |
 | 团队默认模型（`defaultModel`） | Harness 设置文档，`subagent-model-selection-settings` 条目 | `ctx.configForms`（修订号栅栏） |
-| 团队规模全局值 / 每套上限（`globalLimit` / `limits`） | `DSH_HOME/team-model/state.json` | 同源路由；运行时硬上限由 Host 同步到 `subagent.maxActiveSubagents` |
+| 团队规模全局值 / 每套上限（`globalLimit` / `limits`）、「智能体团队」关闭时禁止委派（`teamModeGate`，旧文档默认 true） | `DSH_HOME/team-model/state.json` | 同源路由；运行时硬上限由 Host 同步到 `subagent.maxActiveSubagents` |
 | 自动压缩阈值（`thresholdRatio` / `modelPolicies`） | 各 Agent 预设声明里 `compaction-basic` 行的 config（profile patch） | `configEditor.edit`（随文档 `write` 一起提交） |
 | 配置卡列表、类型（含 Agent 预设）、子代理默认、类型模型与每套上限（`leads` / `types` / `pairs` / `rules` / `limits` / `globalLimit`） | `DSH_HOME/team-model/state.json`（原子写入，带 `revision`，写前重读文件做跨进程栅栏） | 同源路由 `POST /dsh-team-model`（受 Host 登录保护） |
 | 被覆盖 / 被删除的上一版配置 | `DSH_HOME/team-model/state.json.bak`（每次保存或「恢复为插件默认」之前复制一份） | 自动；仅供手动找回 |
 
-`cordis.patch.yml` 里的 `config.types` / `config.pairs` / `config.rules` / `config.limits` / `config.globalLimit` 只在 **没有文档时** 作为默认值生效。
+`cordis.patch.yml` 里的 `config.types` / `config.pairs` / `config.rules` / `config.limits` / `config.globalLimit` / `config.teamModeGate` 只在 **没有文档时** 作为默认值生效。
 
 ## 安装
 

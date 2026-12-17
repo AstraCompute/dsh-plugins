@@ -156,6 +156,9 @@ test("decodeAction accepts read/write/reset and validates the write payload", ()
 	assert.deepEqual(mod.decodeAction({ action: "write", expectedRevision: 0 }).limits, [], "limits default to none");
 	assert.deepEqual(mod.decodeAction({ action: "write", expectedRevision: 0 }).leads, [], "leads default to none");
 	assert.deepEqual(mod.decodeAction({ action: "write", expectedRevision: 0, leads: [LEAD, GLM, LEAD] }).leads, [LEAD, GLM], "the lead-card list is validated and de-duplicated in order");
+	assert.equal(mod.decodeAction({ action: "write", expectedRevision: 0 }).teamModeGate, undefined, "a write without the gate keeps the document's value");
+	assert.equal(mod.decodeAction({ action: "write", expectedRevision: 0, teamModeGate: false }).teamModeGate, false);
+	assert.throws(() => mod.decodeAction({ action: "write", expectedRevision: 0, teamModeGate: "no" }), /teamModeGate/);
 	assert.throws(() => mod.decodeAction({ action: "write", expectedRevision: 0, leads: [{}] }), /leads\[0\]/);
 	assert.throws(() => mod.normalizeLeads("nope"), /数组/);
 	assert.deepEqual(mod.normalizeLeads([]), []);
@@ -183,19 +186,26 @@ test("DocumentStore round-trips atomically, bumps revisions, survives reload, ig
 		assert.equal(store.get(), null, "missing file means no document");
 		assert.equal(store.set(TYPES, RULES, [{ lead: LEAD, model: FLASH }], [], 8, [GLM]), 1);
 		assert.equal(store.get().revision, 1);
+		assert.equal(store.get().teamModeGate, true, "the gate is on unless the user switches it off");
 		assert.deepEqual(store.get().pairs, [{ lead: LEAD, model: FLASH }]);
 		assert.deepEqual(store.get().leads, [GLM], "the lead-card list round-trips");
+		assert.equal(store.set(TYPES, RULES, [], [], null, [GLM], false), 2);
+		assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).teamModeGate, false, "the gate choice is persisted");
+		const reloaded = new mod.DocumentStore(file);
+		reloaded.load();
+		assert.equal(reloaded.get().teamModeGate, false, "and survives a reload");
 		// A document written before pairs existed loads with none.
 		fs.writeFileSync(file, JSON.stringify({ version: 1, revision: 5, types: [], rules: [] }), "utf8");
 		const legacy = new mod.DocumentStore(file);
 		legacy.load();
 		assert.deepEqual(legacy.get().pairs, []);
-		assert.equal(store.set(TYPES, RULES), 2);
+		assert.equal(legacy.get().teamModeGate, true, "a document written before the gate existed refuses delegations while Team is off");
+		assert.equal(store.set(TYPES, RULES), 3);
 		assert.equal(fs.readFileSync(file, "utf8").includes('"explore"'), true);
 		const again = new mod.DocumentStore(file);
 		again.load();
 		assert.deepEqual(again.get().types, TYPES);
-		assert.equal(again.set([], []), 3);
+		assert.equal(again.set([], []), 4);
 	assert.deepEqual(fs.readdirSync(path.dirname(file)), ["state.json", "state.json.bak"], "temp file is renamed away; the replaced revision stays as the backup");
 
 		fs.writeFileSync(file, "{ not json", "utf8");
@@ -270,7 +280,7 @@ test("promptHintText lists the types for the lead and is empty without types", (
 	assert.equal(mod.promptHintText([{ id: "explore", label: "探索", preset: "ptc", keywords: ["explore", "search", "explore"] }]).split("\n").at(-1), "- explore (探索, preset ptc): explore, search", "the id is listed once even when the keywords repeat it");
 });
 
-function stubContext({ home, config = {}, teamDefault = undefined, catalog = null, provider = { name: "spawn", inheritsParentContext: false }, presets: presetOptions = undefined } = {}) {
+function stubContext({ home, config = {}, teamDefault = undefined, catalog = null, provider = { name: "spawn", inheritsParentContext: false }, presets: presetOptions = undefined, teamMode = undefined } = {}) {
 	const handlers = new Map();
 	const effects = [];
 	const logs = [];
@@ -301,6 +311,8 @@ function stubContext({ home, config = {}, teamDefault = undefined, catalog = nul
 				case "systemPrompt": return { getSectionOrder: () => 2800, section: (def) => { sections.push(def); return () => {}; } };
 				case "agentPresets": return { composedPreset: () => "standard", select: async (agent, id) => { presetSelects.push({ id: agent.id, preset: id }); return id; } };
 				case "webServer": return { register: ({ handler }) => { httpHandlers.push(handler); return () => {}; } };
+				// `teamMode`: a boolean, or a function of the agent (undefined = the composition has no Team service).
+				case "agentTeams": return teamMode === undefined ? undefined : { isEnabled: (agent) => (typeof teamMode === "function" ? teamMode(agent) : teamMode) };
 				default: return undefined;
 			}
 		},
@@ -656,10 +668,75 @@ test("contexts without ctx.inject register through ctx.get as before", async () 
 	assert.equal(stub.sections.length, 1);
 }));
 
+test("Team mode off: the type hint is withheld and subagent delegations are refused; Team on or no Team service keeps the routing", async () => withHome(async () => {
+	const teamOff = { id: "team-off", session: { header: { id: "team-off", origin: "root" } } };
+	const teamOn = { id: "team-on", session: { header: { id: "team-on", origin: "root" } } };
+	const child_ = { id: "child", session: { header: { id: "child", origin: "subagent" } } };
+	const off = stubContext({ home: process.env.DSH_HOME, catalog: [LEAD, FLASH, GLM], teamMode: (agent) => agent?.id !== "team-off" });
+	mod.apply(off.ctx, { types: TYPES, rules: RULES });
+	assert.equal(off.sections.length, 1, "the hint section is registered while a type exists");
+	const text = (agent) => off.sections[0].text({ agent });
+	assert.equal(text(teamOff), "", "no teammate-type hint for a root whose Team mode is off");
+	assert.match(text(teamOn), /Teammate types route/, "Team on: the lead is taught to label its delegations");
+	assert.equal(text(child_), "", "teammates never see the hint");
+	assert.match(text(undefined), /Teammate types route/, "an unknown agent is not gated");
+	const deny = off.guards[0]({ name: "subagent", agent: teamOff });
+	assert.equal(deny?.info?.code, "TEAM_MODE_OFF", "a delegation in a Team-off session is refused");
+	assert.match(deny.reason, /Agent Teams is turned off/);
+	assert.equal(off.guards[0]({ name: "subagent_fork", agent: teamOff })?.info?.code, "TEAM_MODE_OFF", "forks are refused too");
+	assert.equal(off.guards[0]({ name: "subagent", agent: teamOn }), undefined, "Team on: the delegation goes through (below the cap)");
+	assert.equal(off.guards[0]({ name: "bash", agent: teamOff }), undefined, "other tools are never refused by the gate");
+	assert.equal(off.guards[0]({ name: "subagent", agent: undefined }), undefined, "a call without an agent is not gated");
+
+	// The switch in the settings page turns the refusal off; the hint stays hidden with Team off.
+	const open = stubContext({ home: process.env.DSH_HOME, catalog: [LEAD, FLASH, GLM], teamMode: false, config: { teamModeGate: false } });
+	mod.apply(open.ctx, { types: TYPES, rules: RULES, teamModeGate: false });
+	assert.equal(open.guards[0]({ name: "subagent", agent: teamOn }), undefined, "gate off: delegations are allowed even with Team mode off");
+	assert.equal(open.sections[0].text({ agent: teamOn }), "", "the hint is still withheld while Team mode is off");
+
+	// A composition without the Team service (or one that cannot answer) is never gated.
+	const none = stubContext({ home: process.env.DSH_HOME, catalog: [LEAD, FLASH, GLM] });
+	mod.apply(none.ctx, { types: TYPES, rules: RULES });
+	assert.equal(none.guards[0]({ name: "subagent", agent: teamOff }), undefined, "no Team service: nothing is refused");
+	assert.match(none.sections[0].text({ agent: teamOff }), /Teammate types route/, "no Team service: the hint stays");
+	const broken = stubContext({ home: process.env.DSH_HOME, catalog: [LEAD, FLASH, GLM], teamMode: () => { throw new Error("no live root"); } });
+	mod.apply(broken.ctx, { types: TYPES, rules: RULES });
+	assert.equal(broken.guards[0]({ name: "subagent", agent: teamOff }), undefined, "a Team service that throws is not treated as Team off");
+	assert.equal(mod.teamModeDenial(false, false), undefined);
+	assert.equal(mod.teamModeDenial(null, true), undefined);
+	assert.equal(mod.teamModeDenial(true, true), undefined);
+	assert.equal(mod.teamModeDenial(false, true)?.info?.code, "TEAM_MODE_OFF");
+}));
+
+test("the Team-mode gate rides on the routing document: read, write and reset through the settings route", async () => withHome(async () => {
+	const stub = coldContext();
+	const services = coldServices();
+	mod.apply(stub.ctx, { types: TYPES, rules: RULES });
+	await stub.settle();
+	await stub.activate("webServer", services.values.webServer);
+	const first = await post(services.routes[0], { action: "read" });
+	assert.equal(first.body.value.teamModeGate, true, "the row's default gates while no document exists");
+	const saved = await post(services.routes[0], { action: "write", expectedRevision: first.body.value.revision, types: TYPES, rules: RULES, teamModeGate: false });
+	assert.equal(saved.status, 200, saved.body?.error?.message);
+	assert.equal(saved.body.value.teamModeGate, false);
+	const reread = await post(services.routes[0], { action: "read" });
+	assert.equal(reread.body.value.teamModeGate, false, "the choice is read back from the document");
+	const kept = await post(services.routes[0], { action: "write", expectedRevision: reread.body.value.revision, types: TYPES.slice(0, 1), rules: RULES });
+	assert.equal(kept.body.value.teamModeGate, false, "a write that omits the gate keeps the saved choice");
+	const bad = await post(services.routes[0], { action: "write", expectedRevision: reread.body.value.revision, types: TYPES, teamModeGate: "yes" });
+	assert.equal(bad.status, 400);
+	assert.match(bad.body.error.message, /teamModeGate/);
+	const reset = await post(services.routes[0], { action: "reset" });
+	assert.equal(reset.body.value.teamModeGate, true, "reset returns to the row's default");
+}));
+
 test("normalizeConfig fills defaults and validates the row's config", () => {
 	const cfg = mod.normalizeConfig({ types: [{ id: "explore", label: "探索" }] });
 	assert.equal(cfg.stateFile, "team-model/state.json");
 	assert.equal(cfg.promptHint, true);
+	assert.equal(cfg.teamModeGate, true);
+	assert.equal(mod.normalizeConfig({ teamModeGate: false }).teamModeGate, false);
+	assert.throws(() => mod.normalizeConfig({ teamModeGate: 1 }), /teamModeGate/);
 	assert.deepEqual(cfg.types, [{ id: "explore", label: "探索", keywords: [], preset: "" }]);
 	assert.deepEqual(cfg.rules, []);
 	assert.deepEqual(cfg.pairs, []);
