@@ -46,8 +46,8 @@
 
 1. 打开 **设置 → 插件 → 「添加插件」**；
 2. 在「包名或地址」里填本仓库地址（二选一）：
-   `github:RichardDou0607/dsh-plugins#path:/composer/dsh-screenshot`（跟随合集仓库的 `main`），
-   或 `github:RichardDou0607/dsh-plugins#dsh-screenshot`（按插件分支安装，分支根目录就是本包）；
+   `github:AstraCompute/dsh-plugins#path:/composer/dsh-screenshot`（跟随合集仓库的 `main`），
+   或 `github:AstraCompute/dsh-plugins#dsh-screenshot`（按插件分支安装，分支根目录就是本包）；
 3. 点「安装」，完成后按提示启用；若菜单里还没出现「截图」，重启一次 Harness；
 4. 之后在 **设置 → 插件列表** 中可以看到它的运行状态，并随时启停 / 卸载。
 
