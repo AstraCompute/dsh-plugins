@@ -9,8 +9,8 @@
 安装方式（三选一）：
 
 - **从 GitHub 安装（推荐）**：DSH **设置 → 插件 → 添加插件**，「包名或地址」填
-  `github:RichardDou0607/dsh-plugins#path:/presets/dsh-file-edit-mode`（跟随合集仓库的 `main`），
-  或 `github:RichardDou0607/dsh-plugins#dsh-file-edit-mode`（按插件分支安装，分支根目录就是本包）；
+  `github:AstraCompute/dsh-plugins#path:/presets/dsh-file-edit-mode`（跟随合集仓库的 `main`），
+  或 `github:AstraCompute/dsh-plugins#dsh-file-edit-mode`（按插件分支安装，分支根目录就是本包）；
 - 让 Agent 在 Full access / 审批可用时调用 `plugin_manager` 的 `install_bundle`，`target` 传上面任一地址，或本地目录的绝对路径（开发时软链安装）；
 - 或在 DSH Web「设置 → 插件」中选择本地插件目录安装。
 

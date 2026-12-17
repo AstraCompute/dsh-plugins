@@ -22,23 +22,23 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 **方式 A：从 `main` 的子目录安装（跟随主干）**
 
 ```
-github:RichardDou0607/dsh-plugins#path:/presets/dsh-developer-mode
-github:RichardDou0607/dsh-plugins#path:/presets/dsh-file-edit-mode
-github:RichardDou0607/dsh-plugins#path:/composer/dsh-screenshot
-github:RichardDou0607/dsh-plugins#path:/composer/dsh-queue-plus
-github:RichardDou0607/dsh-plugins#path:/composer/dsh-usage-meter
-github:RichardDou0607/dsh-plugins#path:/teams/dsh-team-model
+github:AstraCompute/dsh-plugins#path:/presets/dsh-developer-mode
+github:AstraCompute/dsh-plugins#path:/presets/dsh-file-edit-mode
+github:AstraCompute/dsh-plugins#path:/composer/dsh-screenshot
+github:AstraCompute/dsh-plugins#path:/composer/dsh-queue-plus
+github:AstraCompute/dsh-plugins#path:/composer/dsh-usage-meter
+github:AstraCompute/dsh-plugins#path:/teams/dsh-team-model
 ```
 
 **方式 B：按插件分支安装（分支的根目录就是该插件）**
 
 ```
-github:RichardDou0607/dsh-plugins#dsh-developer-mode
-github:RichardDou0607/dsh-plugins#dsh-file-edit-mode
-github:RichardDou0607/dsh-plugins#dsh-screenshot
-github:RichardDou0607/dsh-plugins#dsh-queue-plus
-github:RichardDou0607/dsh-plugins#dsh-usage-meter
-github:RichardDou0607/dsh-plugins#dsh-team-model
+github:AstraCompute/dsh-plugins#dsh-developer-mode
+github:AstraCompute/dsh-plugins#dsh-file-edit-mode
+github:AstraCompute/dsh-plugins#dsh-screenshot
+github:AstraCompute/dsh-plugins#dsh-queue-plus
+github:AstraCompute/dsh-plugins#dsh-usage-meter
+github:AstraCompute/dsh-plugins#dsh-team-model
 ```
 
 本地开发：填插件目录的绝对路径（例如 `/path/to/dsh-plugins/teams/dsh-team-model`），Harness 会以软链方式安装，改代码即时生效。

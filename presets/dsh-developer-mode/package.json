@@ -27,12 +27,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "url": "git+https://github.com/AstraCompute/dsh-plugins.git",
     "directory": "presets/dsh-developer-mode"
   },
-  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/presets/dsh-developer-mode#readme",
+  "homepage": "https://github.com/AstraCompute/dsh-plugins/tree/main/presets/dsh-developer-mode#readme",
   "bugs": {
-    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
+    "url": "https://github.com/AstraCompute/dsh-plugins/issues"
   },
   "dsh": {
     "bundle": {

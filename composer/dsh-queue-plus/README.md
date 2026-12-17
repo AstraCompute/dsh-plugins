@@ -30,8 +30,8 @@
 ## 安装 / 卸载
 
 - 安装：DSH「设置 → 插件 → 添加插件」，地址填
-  `github:RichardDou0607/dsh-plugins#path:/composer/dsh-queue-plus`（跟随合集仓库的 `main`）
-  或 `github:RichardDou0607/dsh-plugins#dsh-queue-plus`（按插件分支，分支根目录就是本包）；
+  `github:AstraCompute/dsh-plugins#path:/composer/dsh-queue-plus`（跟随合集仓库的 `main`）
+  或 `github:AstraCompute/dsh-plugins#dsh-queue-plus`（按插件分支，分支根目录就是本包）；
   本地开发填本目录绝对路径（软链安装），或通过 Plugin Manager RPC 安装。
   安装后刷新一次页面（`Cmd+R`）即可看到新的 QueueDock。
 - 卸载/停用：设置 → 插件里停用或移除本插件。排队消息与日志不受影响；

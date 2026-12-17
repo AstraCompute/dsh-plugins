@@ -29,12 +29,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "url": "git+https://github.com/AstraCompute/dsh-plugins.git",
     "directory": "teams/dsh-team-model"
   },
-  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/teams/dsh-team-model#readme",
+  "homepage": "https://github.com/AstraCompute/dsh-plugins/tree/main/teams/dsh-team-model#readme",
   "bugs": {
-    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
+    "url": "https://github.com/AstraCompute/dsh-plugins/issues"
   },
   "dsh": {
     "bundle": {

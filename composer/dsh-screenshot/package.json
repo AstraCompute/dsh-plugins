@@ -34,11 +34,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/RichardDou0607/dsh-plugins.git",
+    "url": "git+https://github.com/AstraCompute/dsh-plugins.git",
     "directory": "composer/dsh-screenshot"
   },
-  "homepage": "https://github.com/RichardDou0607/dsh-plugins/tree/main/composer/dsh-screenshot#readme",
+  "homepage": "https://github.com/AstraCompute/dsh-plugins/tree/main/composer/dsh-screenshot#readme",
   "bugs": {
-    "url": "https://github.com/RichardDou0607/dsh-plugins/issues"
+    "url": "https://github.com/AstraCompute/dsh-plugins/issues"
   }
 }
