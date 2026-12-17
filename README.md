@@ -41,8 +41,8 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 安装（三选一）：
 
 - **从 GitHub 安装（推荐）**：DSH **设置 → 插件 → 添加插件**，「包名或地址」填
-  `github:RichardDou0607/dsh-plugins#path:/presets/dsh-developer-mode`（跟随合集仓库的 `main`），
-  或 `github:RichardDou0607/dsh-plugins#dsh-developer-mode`（按插件分支安装，分支根目录就是本包）；
+  `github:AstraCompute/dsh-plugins#path:/presets/dsh-developer-mode`（跟随合集仓库的 `main`），
+  或 `github:AstraCompute/dsh-plugins#dsh-developer-mode`（按插件分支安装，分支根目录就是本包）；
 - 让 Agent 用 `plugin_manager` 的 `install_bundle` 动作安装，`target` 传上面任一地址，或本地目录的绝对路径（开发时软链安装，改代码即时生效）；
 - 或在 DSH Web「设置 → 插件」里安装本地目录。
 
