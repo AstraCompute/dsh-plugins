@@ -26,3 +26,9 @@
         deepseek:
           enabled: true
           apiKeyEnv: DEEPSEEK_API_KEY
+        # 「每日用量 › 官网账户」: DeepSeek token usage lives on the Platform web
+        # console, not behind the API key. DSH's own DeepSeek sign-in is used
+        # first; this credential is the fallback (console localStorage.userToken).
+        deepseekPlatform:
+          enabled: true
+          apiKeyEnv: DEEPSEEK_USER_TOKEN

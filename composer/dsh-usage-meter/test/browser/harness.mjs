@@ -18,6 +18,11 @@
  * the Session-panel column (the right sidebar; 300 is its minimum, the user's
  * measured ≈690). Needs the macOS app bundle; override with
  * DSH_ASAR=/path/to/app.asar.
+ *
+ * `?official=<mode>` shapes the mocked `officialUsage` answer of the daily
+ * section's "官网账户" source: `none` (neither console readable → the section
+ * falls back to the session logs), `deepseek-down`, `glm-down`, `unknown`
+ * (an older Host half without the action → fallback with its own note).
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -232,6 +237,7 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
       if (raceLeft > 0) { raceLeft--; return new Response("", { status: 405 }); }
       const body = JSON.parse(opts.body);
       (__harness.bodies ??= []).push(body);
+      if (body.action === "officialUsage" && params.get("official") === "unknown") return { status: 400, json: async () => ({ ok: false, error: { code: "INVALID_REQUEST", message: "未知的 action" } }) };
       let value;
       switch (body.action) {
         case "snapshot": value = MOCK.snapshot; break;
@@ -267,6 +273,34 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
           break;
         }
         case "scanDailyHistory": value = { scanned: 42, skipped: 0, requests: 120, found: 42, note: null, days: 300, added: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 1, cacheWriteTokens: 0 } }; break;
+        case "officialUsage": {
+          // What the Host folds in lib/official.js: both consoles' tokens of the
+          // viewed Beijing month in the daily section's day → model shape.
+          const ymdOf = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+          const month = typeof body.month === "string" ? body.month : ymdOf(new Date()).slice(0, 7);
+          const [y, m] = month.split("-").map(Number); const count = new Date(Date.UTC(y, m, 0)).getUTCDate(); const now = new Date();
+          const days = {}; let seed4 = 13;
+          for (let i = 1; i <= count; i++) {
+            const key = month + "-" + String(i).padStart(2, "0"); if (new Date(key + "T23:59:59+08:00") > now) continue;
+            seed4 = (seed4 * 9301 + 49297) % 233280; const r = seed4 / 233280; if (i > 1 && r < 0.15) continue;
+            const base = Math.round(r * 800000000);
+            days[key] = {
+              "glm/glm-5.4": { inputTokens: Math.round(base * 0.10), cacheReadTokens: Math.round(base * 0.75), outputTokens: Math.round(base * 0.02) },
+              "deepseek/deepseek-flash": { inputTokens: Math.round(base * 0.08), cacheReadTokens: Math.round(base * 0.50), outputTokens: Math.round(base * 0.03) },
+            };
+          }
+          const sum = (model) => Object.values(days).reduce((total, bucket) => total + Object.entries(bucket).filter(([k]) => k.startsWith(model + "/")).reduce((t, [, s]) => t + s.inputTokens + s.cacheReadTokens + s.outputTokens, 0), 0);
+          const mode = params.get("official");
+          const readable = mode !== "none";
+          value = {
+            month, start: 0, end: 0, days: readable ? days : {}, fetchedAt: Date.now(), cached: false,
+            providers: {
+              glm: { enabled: true, configured: readable, source: readable ? "credential" : null, tokens: sum("glm"), models: 1, fetchedAt: Date.now(), error: mode === "glm-down" ? { code: "HTTP_500", status: 500, message: "HTTP 500" } : mode === "none" ? { code: "NO_KEY", message: "credential ZAI_CODING_CN_API_KEY is not set" } : null },
+              deepseek: { enabled: true, configured: readable, tokenSource: readable ? "account" : null, ref: "DEEPSEEK_USER_TOKEN", tokens: sum("deepseek"), requests: 42, keys: 2, models: ["deepseek-flash"], fetchedAt: Date.now(), error: mode === "deepseek-down" ? { code: "AUTH_FAILED", message: "Platform token rejected (expired or signed out)" } : mode === "none" ? { code: "NO_TOKEN", message: "not signed in to DeepSeek and no Platform token" } : null },
+            },
+          };
+          break;
+        }
         case "setKey": case "unsetKey": value = MOCK.snapshot.quota; break;
         case "usageActivity": {
           // 365 Beijing days ending today; a deterministic pseudo-random walk so the calendar shows every level.

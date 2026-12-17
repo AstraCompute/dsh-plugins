@@ -48,13 +48,14 @@ import {
 	shanghaiDayRange,
 } from "./lib/quota.js";
 import { scanAllHistoryDaily, scanProjectHistory } from "./lib/history.js";
+import { DEEPSEEK_PLATFORM_ORIGIN, beijingMonthWindow, fetchDeepSeekUsage, glmUsageDays, mergeUsageDays, shanghaiMonth } from "./lib/official.js";
 
 /** Route the Client posts to. */
 export const ROUTE = "/dsh-usage-meter";
 /** Package version reported by `inspect`. */
 export const VERSION = "1.0.0";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-16.04";
+export const BUILD = "2026-12-17.05";
 /** Upper bound on one request body (no images ride this route). */
 const MAX_BODY_BYTES = 64 * 1024;
 /** Stored sessions one history scan reads at most. */
@@ -63,12 +64,15 @@ const MAX_SCAN_SESSIONS = 400;
 const CREDENTIAL_REF = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Characters an HTTP header carries verbatim (dsh-credentials' transport invariant). */
 const LEGAL_KEY = /^[\x21-\x7E]+$/;
-const ACTIONS = new Set(["snapshot", "refreshQuota", "resetPeak", "resetProject", "scanHistory", "scanDailyHistory", "dailyUsage", "setKey", "unsetKey", "usageActivity", "usageByModel", "inspect"]);
+const ACTIONS = new Set(["snapshot", "refreshQuota", "resetPeak", "resetProject", "scanHistory", "scanDailyHistory", "dailyUsage", "officialUsage", "setKey", "unsetKey", "usageActivity", "usageByModel", "inspect"]);
 const NO_CWD = "(no-cwd)";
 /** The 365-day activity calendar is stable enough to refetch this often. */
 const ACTIVITY_TTL_MS = 6 * 60 * 60_000;
 /** Month ranges remembered for the by-model breakdown. */
 const BY_MODEL_CACHE_LIMIT = 32;
+/** Account-level usage changes slowly on both consoles; one fetch per month window per ten minutes. */
+const OFFICIAL_TTL_MS = 10 * 60_000;
+const OFFICIAL_CACHE_LIMIT = 24;
 
 const DEFAULTS = {
 	peakMinTokens: 16,
@@ -82,6 +86,10 @@ const DEFAULTS = {
 	// common `zai-coding-cn` model provider is configured with.
 	glm: { enabled: true, region: "cn", apiKeyEnv: ["ZAI_CODING_CN_API_KEY", "ZAI_API_KEY", "GLM_API_KEY"], planType: null },
 	deepseek: { enabled: true, apiKeyEnv: ["DEEPSEEK_API_KEY"] },
+	// Token usage is not readable with the DeepSeek API key: it takes the Platform
+	// session. DSH's own DeepSeek account sign-in is used first; a user may paste
+	// the console's userToken under this reference instead.
+	deepseekPlatform: { enabled: true, apiKeyEnv: ["DEEPSEEK_USER_TOKEN"] },
 };
 
 export class MeterError extends Error {
@@ -111,11 +119,12 @@ export function normalizeConfig(config) {
 	const section = (defaults, value) => ({ ...defaults, ...(value && typeof value === "object" ? value : {}) });
 	const glm = section(DEFAULTS.glm, raw.glm);
 	const deepseek = section(DEFAULTS.deepseek, raw.deepseek);
-	for (const provider of [glm, deepseek]) {
+	const deepseekPlatform = section(DEFAULTS.deepseekPlatform, raw.deepseekPlatform);
+	for (const [id, provider] of [["glm", glm], ["deepseek", deepseek], ["deepseekPlatform", deepseekPlatform]]) {
 		provider.enabled = provider.enabled !== false;
 		// Configured references first; the built-in candidates stay as fallbacks so a
 		// row that names one reference still finds a key stored under a well-known one.
-		const defaults = DEFAULTS[provider === glm ? "glm" : "deepseek"].apiKeyEnv;
+		const defaults = DEFAULTS[id].apiKeyEnv;
 		provider.apiKeyEnvs = credentialRefs([...credentialRefs(provider.apiKeyEnv, []), ...defaults], defaults);
 		provider.apiKeyEnv = provider.apiKeyEnvs[0];
 	}
@@ -130,6 +139,7 @@ export function normalizeConfig(config) {
 		stateFile: typeof raw.stateFile === "string" && raw.stateFile !== "" ? raw.stateFile : DEFAULTS.stateFile,
 		glm,
 		deepseek,
+		deepseekPlatform,
 	};
 }
 
@@ -184,7 +194,7 @@ function sameOrigin(request) {
 	return typeof host === "string" && (origin === "http://" + host || origin === "https://" + host);
 }
 
-function decodeInput(value) {
+export function decodeInput(value) {
 	if (typeof value !== "object" || value === null || Array.isArray(value)) throw new MeterError("INVALID_REQUEST", "请求体必须是对象");
 	if (typeof value.action !== "string" || !ACTIONS.has(value.action)) throw new MeterError("INVALID_REQUEST", "未知的 action");
 	const sessionId = typeof value.sessionId === "string" ? value.sessionId : null;
@@ -198,11 +208,16 @@ function decodeInput(value) {
 		}
 		case "setKey":
 		case "unsetKey": {
-			if (value.provider !== "glm" && value.provider !== "deepseek") throw new MeterError("INVALID_REQUEST", "provider 必须是 glm 或 deepseek");
+			if (value.provider !== "glm" && value.provider !== "deepseek" && value.provider !== "deepseekPlatform") throw new MeterError("INVALID_REQUEST", "provider 必须是 glm、deepseek 或 deepseekPlatform");
 			if (value.action === "setKey" && typeof value.value !== "string") throw new MeterError("INVALID_REQUEST", "value 必须是字符串");
 			return { action: value.action, provider: value.provider, value: value.action === "setKey" ? value.value : undefined };
 		}
 		default:
+			if (value.action === "officialUsage") {
+				// The month is a Beijing calendar month; anything else means the current one.
+				const month = typeof value.month === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(value.month) ? value.month : null;
+				return { action: value.action, sessionId, month, force: value.force === true };
+			}
 			if (value.action === "refreshQuota") {
 				// `force` bypasses the Host's freshness window (the manual button);
 				// `maxAgeMs` lets several panels share one fetch (the automatic tick).
@@ -511,6 +526,14 @@ export function apply(ctx, config) {
 			refreshMinutes: cfg.quotaRefreshMinutes,
 			autoRefreshSeconds: cfg.autoRefreshSeconds,
 			keyRefs: { glm: q.glmRef ?? cfg.glm.apiKeyEnv, deepseek: q.deepseekRef ?? cfg.deepseek.apiKeyEnv, glmCandidates: cfg.glm.apiKeyEnvs, deepseekCandidates: cfg.deepseek.apiKeyEnvs },
+			// Account-level usage: GLM reads with its API key; DeepSeek needs the Platform session.
+			deepseekPlatform: {
+				enabled: cfg.deepseekPlatform.enabled,
+				configured: q.deepseekPlatformConfigured ?? null,
+				source: q.deepseekPlatformSource ?? null,
+				ref: q.deepseekPlatformRef ?? cfg.deepseekPlatform.apiKeyEnv,
+				candidates: cfg.deepseekPlatform.apiKeyEnvs,
+			},
 			glm: {
 				enabled: cfg.glm.enabled,
 				region: cfg.glm.region,
@@ -554,6 +577,111 @@ export function apply(ctx, config) {
 	async function glmKeyOrNull() {
 		if (!cfg.glm.enabled) return null;
 		return (await resolveKey(cfg.glm.apiKeyEnvs))?.value ?? null;
+	}
+
+	/* ---------------------- official (console) usage ---------------------- */
+
+	const officialCache = new Map();
+	const officialInflight = new Map();
+
+	/**
+	 * The DeepSeek Platform session for the usage endpoint. DSH's own DeepSeek
+	 * account sign-in comes first: its grant is a Platform token, which the
+	 * endpoint accepts as `x-dsh-auth-token`. Otherwise a user-pasted console
+	 * userToken (`DEEPSEEK_USER_TOKEN`) goes as a Bearer header. Null when
+	 * neither exists; the token itself never leaves the Host.
+	 */
+	async function deepSeekPlatformToken() {
+		if (!cfg.deepseekPlatform.enabled) return null;
+		const account = ctx.get?.("deepseekAccount");
+		if (account !== undefined && typeof account.getPlatformSession === "function") {
+			try {
+				const session = await account.getPlatformSession();
+				if (session !== null && typeof session.token === "string" && session.token.trim() !== "") {
+					return {
+						token: session.token.trim(),
+						source: "account",
+						origin: typeof session.origin === "string" && session.origin !== "" ? session.origin : DEEPSEEK_PLATFORM_ORIGIN,
+						header: "x-dsh-auth-token",
+						ref: null,
+					};
+				}
+			} catch {
+				// The credential store did not answer: "not signed in right now",
+				// and the pasted token below is tried next.
+			}
+		}
+		const hit = await resolveKey(cfg.deepseekPlatform.apiKeyEnvs);
+		if (hit === null) return null;
+		return { token: hit.value, source: "credential", origin: DEEPSEEK_PLATFORM_ORIGIN, header: "authorization", ref: hit.ref };
+	}
+
+	/**
+	 * Account-level tokens of one Beijing calendar month, straight from the two
+	 * consoles, in the daily section's own day → model → bucket shape. The two
+	 * providers are read in parallel and fail independently: one provider's
+	 * error is reported beside the other's numbers.
+	 */
+	async function officialUsage(input) {
+		const window = beijingMonthWindow(input.month, Date.now());
+		const cached = officialCache.get(window.month);
+		if (!input.force && cached !== undefined && Date.now() - cached.at < OFFICIAL_TTL_MS) return { ...cached.value, cached: true };
+		if (officialInflight.has(window.month)) return officialInflight.get(window.month);
+		const run = (async () => {
+			const [glmHit, platform] = await Promise.all([
+				cfg.glm.enabled ? resolveKey(cfg.glm.apiKeyEnvs) : Promise.resolve(null),
+				deepSeekPlatformToken(),
+			]);
+			const q = state.quota;
+			q.deepseekPlatformConfigured = cfg.deepseekPlatform.enabled ? platform !== null : null;
+			q.deepseekPlatformSource = platform?.source ?? null;
+			q.deepseekPlatformRef = platform?.ref ?? cfg.deepseekPlatform.apiKeyEnv;
+			const glmRead = glmHit === null
+				? Promise.resolve({ days: {}, tokens: 0, models: 0, error: cfg.glm.enabled ? { code: "NO_KEY", message: "credential " + cfg.glm.apiKeyEnvs.join(" / ") + " is not set" } : null })
+				: fetchGlmUsageByModel({ key: glmHit.value, host: GLM_HOSTS[cfg.glm.region], start: window.start, end: window.end }).then(
+					(data) => ({ days: glmUsageDays(data, data.startDate), tokens: data.totalTokens, models: data.models.length, fetchedAt: Date.now(), error: null }),
+					(error) => ({ days: {}, tokens: 0, models: 0, error: describeError(error) }),
+				);
+			const deepseekRead = platform === null
+				? Promise.resolve({ days: {}, tokens: 0, error: cfg.deepseekPlatform.enabled ? { code: "NO_TOKEN", message: "not signed in to DeepSeek and no Platform token" } : null })
+				: fetchDeepSeekUsage({ token: platform.token, header: platform.header, origin: platform.origin, start: window.startSec, end: window.endSec }).then(
+					(data) => ({ days: data.days, tokens: data.total, requests: data.requests, keys: data.keys.length, models: data.models, fetchedAt: Date.now(), error: null }),
+					(error) => ({ days: {}, tokens: 0, error: describeError(error) }),
+				);
+			const [glm, deepseek] = await Promise.all([glmRead, deepseekRead]);
+			const value = {
+				month: window.month,
+				start: window.start,
+				end: window.end,
+				days: mergeUsageDays(glm.days, deepseek.days),
+				providers: {
+					glm: { enabled: cfg.glm.enabled, configured: glmHit !== null, source: glmHit?.source ?? null, tokens: glm.tokens, models: glm.models, fetchedAt: glm.fetchedAt ?? null, error: glm.error },
+					deepseek: {
+						enabled: cfg.deepseekPlatform.enabled,
+						configured: platform !== null,
+						tokenSource: platform?.source ?? null,
+						ref: platform?.ref ?? cfg.deepseekPlatform.apiKeyEnv,
+						tokens: deepseek.tokens,
+						requests: deepseek.requests ?? 0,
+						keys: deepseek.keys ?? 0,
+						models: deepseek.models ?? [],
+						fetchedAt: deepseek.fetchedAt ?? null,
+						error: deepseek.error,
+					},
+				},
+				fetchedAt: Date.now(),
+			};
+			if (officialCache.size >= OFFICIAL_CACHE_LIMIT) officialCache.delete(officialCache.keys().next().value);
+			officialCache.set(window.month, { at: Date.now(), value });
+			store.markDirty();
+			return { ...value, cached: false };
+		})();
+		officialInflight.set(window.month, run);
+		try {
+			return await run;
+		} finally {
+			officialInflight.delete(window.month);
+		}
 	}
 
 	/** Day list + summary for the activity calendar, cached on the state document. */
@@ -699,6 +827,8 @@ export function apply(ctx, config) {
 			}
 			case "usageActivity":
 				return usageActivity(input);
+			case "officialUsage":
+				return officialUsage(input);
 			case "usageByModel":
 				return usageByModel(input);
 			case "dailyUsage": {
@@ -717,7 +847,8 @@ export function apply(ctx, config) {
 			}
 			case "setKey":
 			case "unsetKey": {
-				const provider = input.provider === "glm" ? cfg.glm : cfg.deepseek;
+				const platform = input.provider === "deepseekPlatform";
+				const provider = input.provider === "glm" ? cfg.glm : platform ? cfg.deepseekPlatform : cfg.deepseek;
 				const credentials = ctx.get?.("credentials");
 				if (credentials === undefined || (input.action === "setKey" ? credentials.set : credentials.unset) === undefined) {
 					throw new MeterError("CREDENTIALS_UNAVAILABLE", "Host 的 credentials 服务不可用", 503);
@@ -729,10 +860,14 @@ export function apply(ctx, config) {
 					await credentials.set(provider.apiKeyEnv, value);
 				} else {
 					// Remove the reference that actually resolved, so an alias cannot linger.
-					const resolved = input.provider === "glm" ? state.quota.glmRef : state.quota.deepseekRef;
+					const resolved = input.provider === "glm" ? state.quota.glmRef : platform ? state.quota.deepseekPlatformRef : state.quota.deepseekRef;
 					await credentials.unset(resolved ?? provider.apiKeyEnv);
 					const q = state.quota;
-					if (input.provider === "glm") {
+					if (platform) {
+						q.deepseekPlatformConfigured = null;
+						q.deepseekPlatformSource = null;
+						officialCache.clear();
+					} else if (input.provider === "glm") {
 						q.glm = null;
 						q.glmAt = null;
 						q.glmAddOns = null;

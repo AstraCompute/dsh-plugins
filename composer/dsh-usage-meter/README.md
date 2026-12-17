@@ -38,11 +38,23 @@ glm:
 deepseek:
   enabled: true
   apiKeyEnv: DEEPSEEK_API_KEY
+deepseekPlatform:           # 「官网账户」用量：DeepSeek 的 token 用量只在 Platform 网页接口里，API Key 读不到
+  enabled: true
+  apiKeyEnv: DEEPSEEK_USER_TOKEN   # 仅作兜底：优先用 DSH 自己登录的 DeepSeek 账号；没登录时可在「管理 Key…」粘贴控制台 userToken
 ```
 
 API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_HOME/.env`），读取时先查凭据再查启动环境；插件自身状态文件不含 Key。
 
 - 每日用量分区汇总行：`本月 X tok · 今日 Y tok · 日均 Z · N 个模型`（今日 = 北京时区当天各模型 token 合计，随 60 秒轮询更新）。
+
+## 官网账户用量（「每日用量」的数据来源开关）
+
+「每日用量」分区默认显示 **官网账户**（标题右侧 `官网账户 ｜ 本机 DSH` 可切换，选择记在页面本地）：
+
+- **智谱 GLM**：控制台用量页同款接口 `GET /api/monitor/credit-usage/usage-detail?startTime&endTime&type=1&usageType=MODEL`，用 Coding Plan 的 raw key，返回每个模型每天的 未命中输入 / 缓存命中 / 输出 token（三者之和 = 控制台的 totalTokens，已用真实账号核对为 1.000）。
+- **DeepSeek**：API Key 只能读余额（`api.deepseek.com` 只有 `/user/balance`）；token 用量在 Platform 网页接口 `GET platform.deepseek.com/api/v0/usage/by_api_key/amount?start&end&tz`（按 API Key、按模型、按天；区间 ≤ 31 天且 `start`/`end` 必须是北京 0 点）。鉴权用 **DSH 自己登录的 DeepSeek 账号**（`ctx.deepseekAccount.getPlatformSession()` 的令牌，以 `x-dsh-auth-token` 头发送——该令牌放 Bearer 会被拒 40003）；没登录时退到凭据 `DEEPSEEK_USER_TOKEN`（控制台 `localStorage.userToken`，以 Bearer 发送）。只把 Key 的名字带回页面，不回传 id。
+- 两家并行读取、各自失败：某一家读不到只在自己的状态行显示原因，另一家照常。Host 按月缓存 10 分钟；「立即刷新」强制重读；两家都读不到且用户没有手动选过来源时，自动回退到本机 DSH 日志并提示一次。
+- 口径：两家账户在平台上的**全部**用量（含 DSH 之外的调用），按北京时间按天；模型键为 `glm/<model>`、`deepseek/<model>`。
 
 ## 启动顺序
 
@@ -64,7 +76,7 @@ Host 端 HTTP 路由通过 `ctx.inject(["webServer"], scope => scope.effect(() =
 
 ## 线路
 
-`POST /dsh-usage-meter`（同源、JSON）：`snapshot` · `refreshQuota{force?,maxAgeMs?}` · `resetPeak{scope}` · `resetProject` · `scanHistory` · `scanDailyHistory` · `dailyUsage{since?}`（`since` 只返回该日期及以后的天） · `setKey{provider,value}` · `unsetKey{provider}` · `usageActivity{startTime?,endTime?,force?}`（GLM 账户视图，保留未用）· `usageByModel{month:"YYYY-MM-DD"}`（同上）· `inspect`。
+`POST /dsh-usage-meter`（同源、JSON）：`snapshot` · `refreshQuota{force?,maxAgeMs?}` · `resetPeak{scope}` · `resetProject` · `scanHistory` · `scanDailyHistory` · `dailyUsage{since?}`（`since` 只返回该日期及以后的天） · `officialUsage{month:"YYYY-MM",force?}`（官网账户：两家平台该月的 day → model → token 桶 + 各家状态）· `setKey{provider,value}` · `unsetKey{provider}`（`provider` = `glm` / `deepseek` / `deepseekPlatform`）· `usageActivity{startTime?,endTime?,force?}`（GLM 账户视图，保留未用）· `usageByModel{month:"YYYY-MM-DD"}`（同上）· `inspect`。
 
 ## 已知限制
 
@@ -73,6 +85,7 @@ Host 端 HTTP 路由通过 `ctx.inject(["webServer"], scope => scope.effect(() =
 - 重置项目后，已结束会话的历史可在下次扫描重建；当前打开的会话从重置时刻起计。
 - 峰值只在 `assistant/message` 带有 `usage.outputTokens` 时计算；供应商未上报用量的请求不计。
 - 团队 GLM 套餐若接口要求组织 / 项目头，本插件暂不支持。
+- DeepSeek 的用量接口是 platform.deepseek.com 的**私有网页接口**（非公开 API，HTTP 永远 200、错误在 `code` / `biz_code` 里），可能随时变更；DSH 退出 DeepSeek 账号后需要粘贴 userToken 才能继续读用量，余额不受影响。
 
 
 ## 界面调整：对话内容居中

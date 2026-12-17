@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-16.04";
+		const BUILD = "2026-12-17.05";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -117,6 +117,17 @@ button.dum-pill{cursor:pointer}
 .dum-dayBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dum-dayBtn:disabled{opacity:.35;cursor:default}
 .dum-dayBtn:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dum-srcToggle{display:inline-flex;flex:none;gap:2px;margin-left:auto}
+.dum-srcBtn{box-sizing:border-box;height:20px;padding:0 7px;border:.5px solid transparent;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:18px;cursor:pointer;white-space:nowrap}
+.dum-srcBtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dum-srcBtn[aria-pressed=true]{border-color:var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary)}
+.dum-srcBtn:disabled{opacity:.5;cursor:default}
+.dum-srcBtn:focus-visible{outline:var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}
+.dum-srcStatus{display:flex;flex-direction:column;gap:1px;margin:-2px 4px 5px;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:15px}
+.dum-srcRow{display:flex;align-items:baseline;gap:6px;min-width:0}
+.dum-srcName{flex:none;font-weight:500}
+.dum-srcState{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dum-srcRow[data-tone=error] .dum-srcState{color:var(--dsw-alias-state-error-primary)}
 .dum-daySummary{margin:0 4px 4px;color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
 .dum-donutRow{display:flex;align-items:center;gap:10px;min-width:0;margin:0 4px 6px}
 .dum-donut{flex:none;display:block}
@@ -379,6 +390,19 @@ button.dum-pill{cursor:pointer}
 			"daily.cellNone": "{date} · 无用量",
 			"daily.tipEmpty": "当天无用量",
 			"daily.tipMore": "另有 {count} 个模型",
+			"daily.source": "数据来源",
+			"daily.sourceOfficial": "官网账户",
+			"daily.sourceLocal": "本机 DSH",
+			"daily.srcAccount": "DSH 账号登录",
+			"daily.srcToken": "平台令牌",
+			"daily.srcKey": "API Key",
+			"daily.srcOk": "{source} · {time} 更新 · {tokens} tok",
+			"daily.srcMissingKey": "未配置 API Key（「套餐与余额」里「管理 Key…」）",
+			"daily.srcMissingToken": "未登录 DeepSeek 账号，也未配置平台令牌（设置 › 账号 登录；或登录 platform.deepseek.com 后把 localStorage.userToken 粘贴到「管理 Key…」）",
+			"daily.officialError": "读取失败：{message}",
+			"daily.officialFallback": "官网账户暂不可读（GLM 需要 API Key；DeepSeek 需要登录账号或平台令牌），已显示本机 DSH 日志。",
+			"daily.officialUnavailable": "后台还是旧版本，读不到官网账户用量（重新加载 usage-meter 插件后可用）；已显示本机 DSH 日志。",
+			"daily.officialHint": "官网口径：账户在两家平台上的全部 token 用量（含 DSH 之外的调用），按北京时间按天统计。",
 			"common.unavailable": "计数器不可用：{message}",
 			"common.hour": "小时",
 			"common.minute": "分钟",
@@ -524,6 +548,19 @@ button.dum-pill{cursor:pointer}
 			"daily.cellNone": "{date} · no usage",
 			"daily.tipEmpty": "No usage that day",
 			"daily.tipMore": "+{count} more models",
+			"daily.source": "Data source",
+			"daily.sourceOfficial": "Console",
+			"daily.sourceLocal": "This DSH",
+			"daily.srcAccount": "DSH sign-in",
+			"daily.srcToken": "Platform token",
+			"daily.srcKey": "API key",
+			"daily.srcOk": "{source} · updated {time} · {tokens} tok",
+			"daily.srcMissingKey": "no API key (Manage keys… under Plan & balance)",
+			"daily.srcMissingToken": "not signed in to DeepSeek and no Platform token (Settings › Account, or paste localStorage.userToken from platform.deepseek.com under Manage keys…)",
+			"daily.officialError": "failed: {message}",
+			"daily.officialFallback": "Console usage is not readable yet (GLM needs its API key; DeepSeek needs a sign-in or a Platform token); showing this DSH's session logs.",
+			"daily.officialUnavailable": "The Host half is older and cannot read console usage (reload the usage-meter plugin); showing this DSH's session logs.",
+			"daily.officialHint": "Console figures: every token the account used on both platforms, including calls made outside DSH, per Beijing day.",
 			"common.unavailable": "Meter unavailable: {message}",
 			"common.hour": "h",
 			"common.minute": "m",
@@ -1584,6 +1621,25 @@ button.dum-pill{cursor:pointer}
 		const DAY_MS = 86_400_000;
 		/** The daily section refreshes its aggregate every minute (cheap incremental read). */
 		const DAILY_REFRESH_MS = 60_000;
+		/** The Host caches one month of console usage for ten minutes; re-ask no sooner. */
+		const OFFICIAL_REFRESH_MS = 10 * 60_000;
+		const SOURCE_KEY = "dsh-usage-meter.dailySource";
+		/** The user's explicit choice of data source, when they made one (null = follow the default). */
+		function storedSource() {
+			try {
+				const value = globalThis.localStorage?.getItem(SOURCE_KEY);
+				return value === "local" || value === "official" ? value : null;
+			} catch {
+				return null;
+			}
+		}
+		function storeSource(value) {
+			try {
+				globalThis.localStorage?.setItem(SOURCE_KEY, value);
+			} catch {
+				// no storage: the choice lasts for this page
+			}
+		}
 
 		/** The account's days are Beijing days: "YYYY-MM-DD" of an epoch in Asia/Shanghai. */
 		function shanghaiYMD(ms) {
@@ -1781,6 +1837,11 @@ button.dum-pill{cursor:pointer}
 			const today = shanghaiYMD(Date.now());
 			const [monthKey, setMonthKey] = useState(today.slice(0, 7));
 			const [daily, setDaily] = useState(null);
+			// Data source: the providers' consoles (account-wide, the default) or
+			// this DSH's own session logs. An explicit choice is remembered per page.
+			const [source, setSource] = useState(() => storedSource() ?? "official");
+			const [official, setOfficial] = useState(null);
+			const [officialTick, setOfficialTick] = useState(0);
 			const [scanning, setScanning] = useState(false);
 			const [note, setNote] = useState(null);
 			const [error, setError] = useState(null);
@@ -1796,8 +1857,9 @@ button.dum-pill{cursor:pointer}
 			// Unknown/pending snapshot keeps the section visible (it has its own data
 			// and loading state); only a confirmed "both providers off" hides it.
 			const hidden = bothDisabled;
+			const officialMode = source === "official";
 			useEffect(() => {
-				if (hidden) return undefined;
+				if (hidden || officialMode) return undefined;
 				let alive = true;
 				act(sessionId, { action: "dailyUsage" })
 					.then((data) => {
@@ -1809,13 +1871,55 @@ button.dum-pill{cursor:pointer}
 				return () => {
 					alive = false;
 				};
-			}, [sessionId, hidden]);
+			}, [sessionId, hidden, officialMode]);
+			// Console usage: one Host read per viewed month (the Host merges both
+			// providers and caches them), repeated on the ten-minute tick.
+			useEffect(() => {
+				if (hidden || !officialMode) return undefined;
+				let alive = true;
+				act(sessionId, { action: "officialUsage", month: monthKey })
+					.then((data) => {
+						if (alive) {
+							setOfficial(data);
+							setError(null);
+						}
+					})
+					.catch((failure) => {
+						if (!alive) return;
+						// A Host half from before this build answers "unknown action":
+						// the session logs still work, so show them and say why.
+						if (failure?.code === "INVALID_REQUEST") {
+							setSource("local");
+							setNote(tr("daily.officialUnavailable"));
+							return;
+						}
+						setError(errorText(tr, failure));
+					});
+				return () => {
+					alive = false;
+				};
+			}, [sessionId, hidden, officialMode, monthKey, officialTick]);
+			useEffect(() => {
+				if (hidden || !officialMode) return undefined;
+				const timer = setInterval(() => setOfficialTick((tick) => tick + 1), OFFICIAL_REFRESH_MS);
+				return () => clearInterval(timer);
+			}, [hidden, officialMode]);
+			// Neither console is readable and the user never chose: fall back to
+			// the session logs once, with a note saying why.
+			useEffect(() => {
+				if (!officialMode || official === null || storedSource() !== null) return;
+				const providers = official.providers ?? {};
+				if (providers.glm?.configured === false && providers.deepseek?.configured === false) {
+					setSource("local");
+					setNote(tr("daily.officialFallback"));
+				}
+			}, [officialMode, official]);
 			// Automatic refresh every minute: ask the Host only for days from the
 			// newest day already held. The Host filters its in-memory aggregate
 			// (live session events keep it current) — no scan, no API call, and the
 			// payload is one day (plus a new day when it rolls over) at most.
 			useEffect(() => {
-				if (hidden) return undefined;
+				if (hidden || officialMode) return undefined;
 				const timer = setInterval(() => {
 					request({ action: "dailyUsage", sessionId, since: lastDateRef.current || undefined })
 						.then((data) => {
@@ -1824,7 +1928,7 @@ button.dum-pill{cursor:pointer}
 						.catch(() => {});
 				}, DAILY_REFRESH_MS);
 				return () => clearInterval(timer);
-			}, [sessionId, hidden]);
+			}, [sessionId, hidden, officialMode]);
 			// Adaptive compact mode for a squeezed panel: the shipped max-height is
 			// derived from the composer seat height (tall draft, attachments, queue or
 			// notices shrink the panel). Only a panel that really overflows enters
@@ -1876,8 +1980,18 @@ button.dum-pill{cursor:pointer}
 			}, []);
 			if (hidden) return null;
 
+			const selectSource = (next) => {
+				setSource(next);
+				storeSource(next);
+				setNote(null);
+				setError(null);
+			};
+			const refreshOfficial = () => {
+				setError(null);
+				setOfficialTick((tick) => tick + 1);
+			};
 			const totalOf = (day) => {
-				const models = daily?.[day];
+				const models = shown?.[day];
 				if (!models) return 0;
 				let sum = 0;
 				for (const bucket of Object.values(models)) sum += (bucket.inputTokens ?? 0) + (bucket.outputTokens ?? 0) + (bucket.cacheReadTokens ?? 0) + (bucket.cacheWriteTokens ?? 0);
@@ -1888,7 +2002,8 @@ button.dum-pill{cursor:pointer}
 				date.setUTCDate(date.getUTCDate() - 1);
 				return date.toISOString().slice(0, 10);
 			};
-			const active = new Set(Object.keys(daily ?? {}).filter((date) => totalOf(date) > 0));
+			const shown = officialMode ? official?.days ?? null : daily;
+			const active = new Set(Object.keys(shown ?? {}).filter((date) => totalOf(date) > 0));
 			let currentStreak = 0;
 			for (let date = today; active.has(date); date = dayBefore(date)) currentStreak += 1;
 			let longestStreak = 0;
@@ -1900,16 +2015,16 @@ button.dum-pill{cursor:pointer}
 				previous = date;
 			}
 			let peakDate = null;
-			for (const date of Object.keys(daily ?? {})) if (peakDate === null || totalOf(date) > totalOf(peakDate)) peakDate = date;
+			for (const date of Object.keys(shown ?? {})) if (peakDate === null || totalOf(date) > totalOf(peakDate)) peakDate = date;
 
 			const days = daysOfMonth(monthKey);
-			const byDate = new Map(Object.keys(daily ?? {}).map((date) => [date, { tokens: totalOf(date) }]));
+			const byDate = new Map(Object.keys(shown ?? {}).map((date) => [date, { tokens: totalOf(date) }]));
 			const monthModelTotals = new Map();
 			let totalTokens = 0;
 			let usedDays = 0;
 			let maxTokens = 0;
 			for (const date of days) {
-				const models = daily?.[date] ?? null;
+				const models = shown?.[date] ?? null;
 				if (models === null) continue;
 				let dayTotal = 0;
 				for (const [key, bucket] of Object.entries(models)) {
@@ -1929,7 +2044,29 @@ button.dum-pill{cursor:pointer}
 			for (const model of models) nameCounts.set(model.name, (nameCounts.get(model.name) ?? 0) + 1);
 			const canNext = monthKey < today.slice(0, 7);
 			const todayTokens = totalOf(today);
+			const loading = officialMode ? official === null : daily === null;
 			const meta = [fill(tr("daily.monthTotal"), { tokens: fmtCompact(totalTokens) }), fill(tr("daily.today"), { tokens: fmtCompact(todayTokens) }), usedDays > 0 ? fill(tr("daily.dailyAvg"), { tokens: fmtCompact(totalTokens / usedDays) }) : null, models.length > 0 ? fill(tr("daily.models"), { count: String(models.length) }) : null].filter(Boolean).join(" · ");
+			const clock = (ms) => (typeof ms === "number" ? new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "");
+			const sourceLabel = (info) => (info.tokenSource === "account" ? tr("daily.srcAccount") : info.tokenSource === "credential" ? tr("daily.srcToken") : tr("daily.srcKey"));
+			const providerRow = (name, info) => {
+				if (info === undefined || info === null || info.enabled === false) return null;
+				let text;
+				let tone = "ok";
+				if (info.configured === false) {
+					text = info.error?.code === "NO_TOKEN" ? tr("daily.srcMissingToken") : tr("daily.srcMissingKey");
+					tone = "error";
+				} else if (info.error !== null && info.error !== undefined) {
+					text = fill(tr("daily.officialError"), { message: info.error.message });
+					tone = "error";
+				} else {
+					text = fill(tr("daily.srcOk"), { source: sourceLabel(info), time: clock(info.fetchedAt), tokens: fmtCompact(info.tokens) });
+				}
+				return h("div", { key: name, className: "dum-srcRow", "data-tone": tone, "data-usage-meter-provider": name, title: text }, h("span", { className: "dum-srcName" }, name), h("span", { className: "dum-srcState" }, text));
+			};
+			const providers = official?.providers;
+			const statusRows = officialMode && providers !== undefined && providers !== null
+				? [providerRow("GLM", providers.glm), providerRow("DeepSeek", providers.deepseek)].filter(Boolean)
+				: [];
 
 			const scan = async () => {
 				setScanning(true);
@@ -1955,12 +2092,19 @@ button.dum-pill{cursor:pointer}
 						h("span", { className: "dum-dayTitle" }, monthTitle(monthKey)),
 						h(
 							"span",
+							{ className: "dum-srcToggle", role: "group", "aria-label": tr("daily.source"), "data-usage-meter-source": source },
+							h("button", { type: "button", className: "dum-srcBtn", "aria-pressed": officialMode, onClick: () => selectSource("official"), "data-usage-meter-action": "source-official" }, tr("daily.sourceOfficial")),
+							h("button", { type: "button", className: "dum-srcBtn", "aria-pressed": !officialMode, onClick: () => selectSource("local"), "data-usage-meter-action": "source-local" }, tr("daily.sourceLocal")),
+						),
+						h(
+							"span",
 							{ className: "dum-dayNav", role: "group", "aria-label": tr("daily.nav") },
 							h("button", { type: "button", className: "dum-dayBtn", onClick: () => setMonthKey((key) => shiftMonth(key, -1)), "aria-label": tr("daily.prev"), "data-usage-meter-action": "prev-month" }, "‹"),
 							h("button", { type: "button", className: "dum-dayBtn", disabled: !canNext, onClick: () => setMonthKey((key) => shiftMonth(key, 1)), "aria-label": tr("daily.next"), "data-usage-meter-action": "next-month" }, "›"),
 						),
 					),
-					h("p", { className: "dum-daySummary", "data-usage-meter-meta": "" }, daily === null ? tr("quota.loadingShort") : meta || tr("daily.noUsage")),
+				h("p", { className: "dum-daySummary", "data-usage-meter-meta": "" }, loading ? tr("quota.loadingShort") : meta || tr("daily.noUsage")),
+				statusRows.length === 0 ? null : h("div", { className: "dum-srcStatus", "data-usage-meter-official": "", title: tr("daily.officialHint") }, ...statusRows),
 					h(
 						"div",
 						{ className: "dum-donutRow" },
@@ -1986,9 +2130,9 @@ button.dum-pill{cursor:pointer}
 										);
 									}),
 								)
-							: h("p", { className: "dum-legendEmpty" }, daily === null ? tr("quota.loadingShort") : tr("daily.noUsage")),
+							: h("p", { className: "dum-legendEmpty" }, loading ? tr("quota.loadingShort") : tr("daily.noUsage")),
 					),
-					h(Calendar, { days, byDate, dayModels: daily, today, maxTokens, tr }),
+				h(Calendar, { days, byDate, dayModels: shown, today, maxTokens, tr }),
 					h(
 						"div",
 						{ className: "dum-dayFoot" },
@@ -1997,7 +2141,9 @@ button.dum-pill{cursor:pointer}
 							"span",
 							{ className: "dum-dayFootRight" },
 							h("span", { className: "dum-dayStreak", "data-usage-meter-meta": "streak" }, active.size > 0 ? fill(tr("daily.streak"), { current: String(currentStreak), longest: String(longestStreak) }) + (peakDate !== null ? " · " + fill(tr("daily.peak"), { date: peakDate.slice(5) }) : "") : null),
-							h("button", { type: "button", className: "dum-secBtn", disabled: scanning, onClick: () => void scan(), "data-usage-meter-action": "scan-daily" }, scanning ? tr("daily.scanning") : tr("daily.scan")),
+							officialMode
+								? h("button", { type: "button", className: "dum-secBtn", onClick: refreshOfficial, "data-usage-meter-action": "refresh-official" }, tr("quota.refresh"))
+								: h("button", { type: "button", className: "dum-secBtn", disabled: scanning, onClick: () => void scan(), "data-usage-meter-action": "scan-daily" }, scanning ? tr("daily.scanning") : tr("daily.scan")),
 						),
 					),
 					note === null ? null : h("p", { className: "dum-dayNote", role: "status" }, note),
