@@ -45,8 +45,9 @@ import {
 	shanghaiWallClock,
 } from "../lib/quota.js";
 import { scanAllHistoryDaily, scanProjectHistory } from "../lib/history.js";
+import { beijingMonthWindow, bucketDay, fetchDeepSeekUsage, glmUsageDays, mergeUsageDays, parseDeepSeekUsageByApiKey, shanghaiMonth, slotTokens } from "../lib/official.js";
 import { StateStore, defaultState } from "../lib/store.js";
-import { normalizeConfig } from "../index.js";
+import { decodeInput, normalizeConfig } from "../index.js";
 
 const LIMITS = { peakMinTokens: 16, peakMinDecodeMs: 100 };
 const ev = (type, seq, time, data) => ({ type, seq, time, data });
@@ -479,7 +480,159 @@ test("fetchGlmUsageActivity / fetchGlmUsageByModel send Beijing wall-clock range
 	assert.match(calls[1].url, /^https:\/\/open\.bigmodel\.cn\/api\/monitor\/credit-usage\/usage-detail\?startTime=2026-12-01%2000%3A00%3A00&endTime=2026-12-15%2023%3A59%3A59&type=1&usageType=MODEL$/);
 	assert.equal(activity.days.length, 1);
 	assert.equal(byModel.models[0].tokens, 10);
+	assert.equal(byModel.startDate, "2026-12-01", "the per-day arrays are anchored at the range's first Beijing day");
+	assert.deepEqual(byModel.models[0].uncachedInputTokensByDay, [], "absent breakdown series read as empty, not as errors");
 });
+
+test("parseGlmUsageByModel keeps the input / cached-input / output day series beside the totals (real 2026-12-17 shape)", () => {
+	const parsed = parseGlmUsageByModel({
+		code: 200,
+		data: {
+			summary: {},
+			modelUsage: {
+				modelDataList: [
+					{
+						modelCode: "glm-5.4", modelName: "GLM-5.4",
+						uncachedInputTokensUsage: ["100", "7"], cachedInputTokensUsage: ["900", "90"], inputTokensUsage: ["1000", "97"], outputTokensUsage: ["50", "3"],
+						totalTokensUsage: ["1050", "100"], totalCreditsUsage: ["1", "1"],
+					},
+				],
+			},
+		},
+	});
+	assert.deepEqual(parsed.models[0].uncachedInputTokensByDay, [100, 7]);
+	assert.deepEqual(parsed.models[0].cachedInputTokensByDay, [900, 90]);
+	assert.deepEqual(parsed.models[0].outputTokensByDay, [50, 3]);
+	assert.equal(parsed.models[0].tokens, 1150);
+	// The daily section counts uncached + cached + output, which is exactly the console's total here.
+	const days = glmUsageDays(parsed, "2026-12-01");
+	assert.deepEqual(Object.keys(days), ["2026-12-01", "2026-12-02"]);
+	assert.deepEqual(days["2026-12-01"]["glm/glm-5.4"], { inputTokens: 100, cacheReadTokens: 900, outputTokens: 50 });
+	assert.equal(slotTokens(days["2026-12-01"]["glm/glm-5.4"]), 1050);
+	assert.deepEqual(glmUsageDays({ models: [] }, "2026-12-01"), {}, "no model, no day");
+	assert.deepEqual(glmUsageDays(parsed, undefined), {}, "no start date, no day mapping");
+	assert.deepEqual(
+		mergeUsageDays({ "2026-12-01": { "glm/a": { inputTokens: 1, cacheReadTokens: 2, outputTokens: 3 } } }, { "2026-12-01": { "deepseek/b": { inputTokens: 10, cacheReadTokens: 0, outputTokens: 5 } }, "2026-12-02": { "deepseek/b": { inputTokens: 1, cacheReadTokens: 0, outputTokens: 0 } } }, null),
+		{
+			"2026-12-01": { "glm/a": { inputTokens: 1, cacheReadTokens: 2, outputTokens: 3 }, "deepseek/b": { inputTokens: 10, cacheReadTokens: 0, outputTokens: 5 } },
+			"2026-12-02": { "deepseek/b": { inputTokens: 1, cacheReadTokens: 0, outputTokens: 0 } },
+		},
+		"providers merge side by side per day",
+	);
+});
+
+test("beijingMonthWindow / bucketDay / shanghaiMonth: Beijing calendar months, clipped at tomorrow, at most 31 days", () => {
+	const now = Date.parse("2026-12-17T18:00:00+08:00");
+	const current = beijingMonthWindow("2026-12", now);
+	assert.equal(current.start, Date.parse("2026-12-01T00:00:00+08:00"));
+	assert.equal(current.end + 1, Date.parse("2026-12-18T00:00:00+08:00"), "the current month stops at tomorrow's midnight so today's bucket is in");
+	assert.equal(current.startSec, current.start / 1000);
+	assert.equal(current.endSec, (current.end + 1) / 1000);
+	assert.equal(current.clipped, true);
+	assert.equal(current.days, 17);
+	const past = beijingMonthWindow("2026-11", now);
+	assert.equal(past.end + 1, Date.parse("2026-12-01T00:00:00+08:00"), "a past month runs to the next month's first midnight");
+	assert.equal(past.clipped, false);
+	assert.equal(past.days, 30);
+	const january = beijingMonthWindow("2027-01", Date.parse("2027-01-05T09:00:00+08:00"));
+	assert.equal(january.days, 5);
+	assert.equal(beijingMonthWindow("2026-12", Date.parse("2026-12-31T23:59:00+08:00")).days, 31, "a 31-day month is still one window");
+	assert.equal(beijingMonthWindow("nope", now).month, "2026-12", "a malformed month means the current one");
+	assert.equal(beijingMonthWindow(undefined, now).month, shanghaiMonth(now));
+	assert.equal(bucketDay(current.startSec), "2026-12-01", "a bucket time is the Beijing midnight expressed in UTC");
+	assert.equal(bucketDay(current.startSec + 86400), "2026-12-02");
+	assert.equal(bucketDay("junk"), null);
+	assert.equal(shanghaiMonth(Date.parse("2026-12-16T17:00:00Z")), "2026-12", "17:00Z is already the 17th in Beijing, same month");
+	assert.equal(shanghaiMonth(Date.parse("2026-12-31T17:00:00Z")), "2027-01", "a Beijing month boundary, not UTC's");
+});
+
+/** The Platform's answer shape (measured 2026-12-17): per (API key, model) daily buckets, ids trimmed to names. */
+function deepSeekAmountFixture(startSec) {
+	return {
+		code: 0,
+		msg: "",
+		data: {
+			biz_code: 0,
+			biz_msg: "",
+			biz_data: {
+				start: startSec,
+				end: startSec + 17 * 86400,
+				bucket: 86400,
+				models: ["deepseek-flash", "deepseek-v4-pro"],
+				series: [
+					{
+						api_key: { tracking_id: "track-1", name: "Harness", sensitive_id: "sk-83a3e***62ab", valid: true, key_type: "NORMAL", project_id: "p1", project_name: "Default Project" },
+						model: "deepseek-flash",
+						buckets: [
+							{ time: startSec, usage: { RESPONSE_TOKEN: 51513, REQUEST: 22, PROMPT_CACHE_HIT_TOKEN: 1089280, PROMPT_CACHE_MISS_TOKEN: 50212 } },
+							{ time: startSec + 86400, usage: { RESPONSE_TOKEN: 0, REQUEST: 0, PROMPT_CACHE_HIT_TOKEN: 0, PROMPT_CACHE_MISS_TOKEN: 0 } },
+							{ time: startSec + 2 * 86400, usage: { PROMPT_TOKEN: 7, COMPLETION_TOKEN: 3, REQUEST: 1 } },
+						],
+					},
+					{
+						api_key: { tracking_id: "track-2", name: "opencode_mac", sensitive_id: "sk-1111***2222", valid: true },
+						model: "deepseek-v4-pro",
+						buckets: [{ time: startSec + 86400, usage: { RESPONSE_TOKEN: 9, REQUEST: 1, PROMPT_CACHE_HIT_TOKEN: 400, PROMPT_CACHE_MISS_TOKEN: 40 } }],
+					},
+				],
+				function_series: [],
+			},
+		},
+	};
+}
+
+test("parseDeepSeekUsageByApiKey folds (key, model) buckets into Beijing days and reports refusals by code", () => {
+	const startSec = beijingMonthWindow("2026-12", Date.parse("2026-12-17T18:00:00+08:00")).startSec;
+	const parsed = parseDeepSeekUsageByApiKey(deepSeekAmountFixture(startSec));
+	assert.deepEqual(Object.keys(parsed.days), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+	assert.deepEqual(parsed.days["2026-12-01"]["deepseek/deepseek-flash"], { inputTokens: 50212, cacheReadTokens: 1089280, outputTokens: 51513 });
+	assert.deepEqual(parsed.days["2026-12-02"]["deepseek/deepseek-v4-pro"], { inputTokens: 40, cacheReadTokens: 400, outputTokens: 9 }, "an empty bucket adds nothing; a second key lands on its own day");
+	assert.equal(parsed.days["2026-12-02"]["deepseek/deepseek-flash"], undefined, "zero-usage buckets are skipped");
+	assert.deepEqual(parsed.days["2026-12-03"]["deepseek/deepseek-flash"], { inputTokens: 7, cacheReadTokens: 0, outputTokens: 3 }, "PROMPT_TOKEN / COMPLETION_TOKEN names are read too");
+	assert.equal(parsed.total, 50212 + 1089280 + 51513 + 40 + 400 + 9 + 7 + 3);
+	assert.equal(parsed.requests, 22 + 1 + 1);
+	assert.deepEqual(parsed.keys, ["Harness", "opencode_mac"], "only key names leave the parser");
+	assert.deepEqual(parsed.models, ["deepseek-flash", "deepseek-v4-pro"]);
+	assert.equal(JSON.stringify(parsed).includes("tracking_id"), false, "no key ids in the folded result");
+
+	const refuse = (body, code) => assert.throws(() => parseDeepSeekUsageByApiKey(body), (error) => error.code === code);
+	refuse({ code: 40002, msg: "Missing Token", data: null }, "AUTH_FAILED");
+	refuse({ code: 40003, msg: "Authorization Failed", data: null }, "AUTH_FAILED");
+	refuse({ code: 0, data: { biz_code: 40003, biz_msg: "Authorization Failed", biz_data: null } }, "AUTH_FAILED");
+	refuse({ code: 0, data: { biz_code: 1, biz_msg: "INVALID_PARAM", biz_data: null } }, "INVALID_PARAM");
+	refuse({ code: 500, msg: "server busy", data: null }, "BAD_RESPONSE");
+	refuse({ code: 0, data: { biz_code: 7, biz_data: {} } }, "BAD_RESPONSE");
+	refuse(null, "BAD_RESPONSE");
+	refuse({ code: 0, data: { biz_code: 0, biz_data: { series: "nope" } } }, "BAD_RESPONSE");
+});
+
+test("fetchDeepSeekUsage sends DSH's account token as x-dsh-auth-token, a pasted userToken as Bearer, and a midnight-aligned window", async () => {
+	const calls = [];
+	const window = beijingMonthWindow("2026-11", Date.parse("2026-12-17T18:00:00+08:00"));
+	const fetchImpl = async (url, init) => {
+		calls.push({ url, headers: init.headers });
+		return { ok: true, status: 200, text: async () => JSON.stringify(deepSeekAmountFixture(window.startSec)) };
+	};
+	const account = await fetchDeepSeekUsage({ token: "acct-token", start: window.startSec, end: window.endSec, fetchImpl });
+	const pasted = await fetchDeepSeekUsage({ token: "pasted-token", header: "authorization", start: window.startSec, end: window.endSec, fetchImpl });
+	assert.equal(calls.length, 2);
+	for (const call of calls) {
+		assert.match(call.url, /^https:\/\/platform\.deepseek\.com\/api\/v0\/usage\/by_api_key\/amount\?start=\d+&end=\d+&tz=28800$/);
+		assert.equal(call.url.includes("start=" + window.startSec + "&end=" + window.endSec), true, "the window is the month's Beijing midnights");
+		assert.equal(call.headers["user-agent"].includes("Mozilla/5.0"), true, "browser-like headers for the WAF");
+		assert.equal(call.headers.referer, "https://platform.deepseek.com/usage");
+		assert.equal(call.headers["x-client-platform"], "web");
+	}
+	assert.equal(calls[0].headers["x-dsh-auth-token"], "acct-token");
+	assert.equal(calls[0].headers.authorization, undefined, "the account token is never sent as Bearer (the Platform answers 40003)");
+	assert.equal(calls[1].headers.authorization, "Bearer pasted-token");
+	assert.equal(calls[1].headers["x-dsh-auth-token"], undefined);
+	assert.equal(account.total, pasted.total);
+	assert.equal(account.days["2026-11-01"]["deepseek/deepseek-flash"].cacheReadTokens, 1089280);
+	await assert.rejects(fetchDeepSeekUsage({ token: "  ", start: window.startSec, end: window.endSec, fetchImpl }), (error) => error.code === "NO_TOKEN");
+	assert.equal(calls.length, 2, "a blank token never reaches the network");
+});
+
 
 test("dayKeyOf / modelKeyOf / addDailyUsage: Beijing days, provider-qualified models, cumulative buckets", () => {
 	// 16:30Z on the 15th is 00:30 on the 16th in Beijing.
@@ -721,4 +874,141 @@ test("withResetFallbacks derives the weekly reset from the last cycle and marks 
 	assert.equal(noAnchor[0].fresh, true);
 	assert.equal(noAnchor[0].resetAt, null);
 	assert.deepEqual(withResetFallbacks(undefined, undefined, now), []);
+});
+
+test("officialUsage through the route: both consoles in parallel, DSH's DeepSeek sign-in first, a pasted token second, failures isolated, cached per month, status in the quota view", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-official-"));
+	const previousHome = process.env.DSH_HOME;
+	const previousFetch = globalThis.fetch;
+	process.env.DSH_HOME = root;
+	const cleanups = [];
+	try {
+		const { apply } = await import("../index.js");
+		const creds = new Map([["ZAI_CODING_CN_API_KEY", "glm-raw-key"], ["DEEPSEEK_USER_TOKEN", "pasted-token"]]);
+		const unsetCalls = [];
+		const setCalls = [];
+		let session = { token: "acct-token", origin: "https://platform.deepseek.com" };
+		let glmFails = false;
+		const calls = [];
+		globalThis.fetch = async (url, init = {}) => {
+			calls.push({ url: String(url), headers: init.headers ?? {} });
+			if (glmFails && String(url).includes("credit-usage/usage-detail")) throw Object.assign(new Error("HTTP 500"), { code: "HTTP_500", status: 500 });
+			const json = (body) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+			if (String(url).includes("platform.deepseek.com/api/v0/usage/by_api_key/amount")) return json(deepSeekAmountFixture(Number(new URL(url).searchParams.get("start"))));
+			if (String(url).includes("credit-usage/usage-detail")) return json({ code: 200, data: { summary: {}, modelUsage: { modelDataList: [{ modelCode: "glm-5.4", modelName: "GLM-5.4", uncachedInputTokensUsage: ["100", "10"], cachedInputTokensUsage: ["900", "90"], outputTokensUsage: ["50", "5"], totalTokensUsage: ["1050", "105"], totalCreditsUsage: ["1", "1"] }] } } });
+			if (String(url).includes("credit-usage/activity")) return json({ code: 200, data: { series: [], summary: {} } });
+			return json({});
+		};
+		let route;
+		const ctx = {
+			effect(fn) { const r = fn(); cleanups.push(() => { if (typeof r === "function") r(); }); return r; },
+			on() { return () => {}; },
+			get(name) {
+				if (name === "credentials") return {
+					resolve: async (ref) => (creds.has(ref) ? { value: creds.get(ref), source: "credential" } : undefined),
+					set: async (ref, value) => { setCalls.push([ref, value]); creds.set(ref, value); },
+					unset: async (ref) => { unsetCalls.push(ref); creds.delete(ref); },
+				};
+				if (name === "deepseekAccount") return { getPlatformSession: async () => session };
+				return undefined;
+			},
+			inject(names, callback) { if (names.includes("webServer")) callback({ effect: (fn) => fn(), webServer: { register: (r) => { route = r; return () => {}; } } }); },
+			sessions: { list: () => [], get: () => undefined },
+		};
+		apply(ctx, { stateFile: "state.json" });
+		assert.ok(route, "the route is registered once webServer is injected");
+		const { EventEmitter } = await import("node:events");
+		const post = async (body) => {
+			const request = new EventEmitter();
+			request.method = "POST";
+			request.headers = { "content-type": "application/json", origin: "http://127.0.0.1:3080", host: "127.0.0.1:3080" };
+			const response = { status: 0, body: "", writeHead(status) { this.status = status; }, end(text) { this.body = text; } };
+			const settled = new Promise((resolve) => setTimeout(resolve, 0));
+			route.handler(request, response);
+			request.emit("data", JSON.stringify(body));
+			request.emit("end");
+			await settled;
+			return { status: response.status, body: response.body === "" ? null : JSON.parse(response.body) };
+		};
+
+		const first = await post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(first.status, 200, first.body?.error?.message);
+		const value = first.body.value;
+		assert.equal(value.cached, false);
+		assert.equal(value.month, "2026-12");
+		const deepseekCalls = () => calls.filter((call) => call.url.includes("by_api_key/amount"));
+		assert.equal(deepseekCalls().length, 1);
+		assert.equal(deepseekCalls()[0].headers["x-dsh-auth-token"], "acct-token", "DSH's own DeepSeek sign-in is used first");
+		assert.equal(value.providers.deepseek.tokenSource, "account");
+		assert.equal(value.providers.deepseek.configured, true);
+		assert.equal(value.providers.deepseek.keys, 2);
+		assert.deepEqual(value.providers.deepseek.models, ["deepseek-flash", "deepseek-v4-pro"]);
+		assert.equal(value.providers.glm.configured, true);
+		assert.equal(calls.filter((call) => call.url.includes("credit-usage/usage-detail")).at(-1).headers.authorization, "glm-raw-key", "GLM reads with its raw key");
+		assert.deepEqual(value.days["2026-12-01"], {
+			"deepseek/deepseek-flash": { inputTokens: 50212, cacheReadTokens: 1089280, outputTokens: 51513 },
+			"glm/glm-5.4": { inputTokens: 100, cacheReadTokens: 900, outputTokens: 50 },
+		}, "both providers share the daily section's day → model shape");
+		const window = new URL(deepseekCalls()[0].url).searchParams;
+		const start = Number(window.get("start"));
+		const end = Number(window.get("end"));
+		assert.equal(start, Date.parse("2026-12-01T00:00:00+08:00") / 1000, "the window starts at the month's first Beijing midnight");
+		assert.ok(end <= Date.parse("2027-01-01T00:00:00+08:00") / 1000 && end - start >= 86400 && end - start <= 31 * 86400, "and ends at a midnight at most 31 days later");
+		assert.equal(window.get("tz"), "28800");
+
+		const before = calls.length;
+		const again = await post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(again.body.value.cached, true);
+		assert.equal(calls.length, before, "the same month is served from memory within ten minutes");
+
+		session = null;
+		const forced = await post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		assert.equal(forced.body.value.cached, false);
+		assert.equal(deepseekCalls().length, 2, "force re-reads");
+		assert.equal(deepseekCalls()[1].headers.authorization, "Bearer pasted-token", "without the sign-in the pasted console userToken goes as Bearer");
+		assert.equal(forced.body.value.providers.deepseek.tokenSource, "credential");
+		assert.equal(forced.body.value.providers.deepseek.ref, "DEEPSEEK_USER_TOKEN");
+
+		creds.delete("DEEPSEEK_USER_TOKEN");
+		const none = await post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		assert.equal(none.body.value.providers.deepseek.configured, false);
+		assert.equal(none.body.value.providers.deepseek.error.code, "NO_TOKEN");
+		assert.equal(none.body.value.days["2026-12-01"]["glm/glm-5.4"].outputTokens, 50, "GLM still shows");
+
+		glmFails = true;
+		const glmDown = await post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		assert.equal(glmDown.body.value.providers.glm.error.code, "HTTP_500", "a failing provider reports its own error");
+		assert.equal(glmDown.body.value.providers.deepseek.configured, false);
+		assert.deepEqual(glmDown.body.value.days, {});
+
+		const inspect = await post({ action: "inspect" });
+		assert.equal(inspect.status, 200);
+		assert.equal(inspect.body.value.quota.deepseekPlatform.configured, false, "the quota view carries the Platform status");
+		assert.equal(inspect.body.value.quota.deepseekPlatform.enabled, true);
+
+		creds.set("DEEPSEEK_USER_TOKEN", "pasted-token");
+		session = { token: "acct-token", origin: "https://platform.deepseek.com" };
+		glmFails = false;
+		await post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		const unset = await post({ action: "unsetKey", provider: "deepseekPlatform" });
+		assert.equal(unset.status, 200, unset.body?.error?.message);
+		assert.deepEqual(unsetCalls, ["DEEPSEEK_USER_TOKEN"], "the reference that resolved is removed");
+		assert.equal(unset.body.value.deepseekPlatform.configured, null, "the status resets");
+		const set = await post({ action: "setKey", provider: "deepseekPlatform", value: "new-token" });
+		assert.equal(set.status, 200, set.body?.error?.message);
+		assert.deepEqual(setCalls.at(-1), ["DEEPSEEK_USER_TOKEN", "new-token"], "a pasted token lands under its reference");
+
+		assert.equal(decodeInput({ action: "officialUsage", sessionId: "s", month: "2026-13" }).month, null);
+		assert.equal(decodeInput({ action: "officialUsage", sessionId: "s", month: "2026-11", force: "yes" }).force, false);
+		assert.throws(() => decodeInput({ action: "officialUsage" }), /sessionId/);
+		assert.throws(() => decodeInput({ action: "setKey", provider: "nope", value: "x" }), /deepseekPlatform/);
+		assert.equal(normalizeConfig({}).deepseekPlatform.apiKeyEnv, "DEEPSEEK_USER_TOKEN");
+		assert.equal(normalizeConfig({ deepseekPlatform: { enabled: false, apiKeyEnv: "MY_TOKEN" } }).deepseekPlatform.enabled, false);
+	} finally {
+		globalThis.fetch = previousFetch;
+		for (const cleanup of cleanups) cleanup();
+		if (previousHome === undefined) delete process.env.DSH_HOME;
+		else process.env.DSH_HOME = previousHome;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });

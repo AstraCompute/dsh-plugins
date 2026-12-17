@@ -112,12 +112,16 @@ test("every locale key the section and dialog render exists in both tables, and 
 		"addon.booster", "addon.booster.none", "addon.booster.used", "addon.booster.inUse", "addon.booster.gift", "addon.booster.expires", "addon.error",
 		"daily.sectionTitle", "daily.nav", "daily.prev", "daily.next", "daily.monthTotal", "daily.today", "daily.dailyAvg", "daily.models", "daily.noUsage", "daily.tokensUnit", "daily.donutLabel",
 		"daily.legendLess", "daily.legendMore", "daily.streak", "daily.peak", "daily.cellTitle", "daily.error", "daily.scan", "daily.scanning", "daily.scanned", "daily.scanNone", "daily.cellNone", "daily.tipEmpty", "daily.tipMore",
+		"daily.source", "daily.sourceOfficial", "daily.sourceLocal", "daily.srcAccount", "daily.srcToken", "daily.srcKey", "daily.srcOk", "daily.srcMissingKey", "daily.srcMissingToken", "daily.officialError", "daily.officialFallback", "daily.officialUnavailable", "daily.officialHint",
 	];
 	for (const key of keys) {
 		assert.notEqual(zh(key), key, "zh missing " + key);
 		assert.notEqual(en(key), key, "en missing " + key);
 	}
 	assert.match(zh("daily.monthTotal"), /\{tokens\}/);
+	assert.match(zh("daily.srcOk"), /\{source\}.*\{time\}.*\{tokens\}/, "the console status line names the credential, the time and the tokens");
+	assert.equal(zh("daily.sourceOfficial"), "官网账户");
+	assert.equal(en("daily.sourceOfficial"), "Console");
 	assert.equal(zh("daily.tokensUnit"), "tok");
 	assert.equal(zh("quota.sectionTitle"), "套餐与余额");
 	assert.equal(en("quota.sectionTitle"), "Plan & balance");
