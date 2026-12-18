@@ -75,6 +75,21 @@ scripts/verify-all.sh             # 结构校验（bundle 必需文件）+ 逐�
 scripts/sync-plugin-branches.sh   # main 有改动后，重新生成并推送全部插件分支
 ```
 
+**Windows**（PowerShell 5.1 及以上）：
+
+```powershell
+powershell -NoProfile -File scripts/verify-all.ps1   # 等价于 verify-all.sh：结构校验 + 逐插件 npm test
+```
+
+`scripts/sync-plugin-branches.sh`、`scripts/verify-all.sh` 以及各插件里的 `.sh` 辅助脚本仍走 bash，需要 Git Bash 或 WSL。Windows 上测试会自动寻找 DSH 自带 runtime 的 Python（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，也从 `DSH_PRIMARY_RUNTIME` / `DSH_PYTHON` 取）；没有内置 runtime 时设置 `DSH_PYTHON` 指向一个带 `python-docx` / `python-pptx` / `openpyxl` / `pypdf` / `Pillow` 的 Python 即可。`dsh-screenshot` 的 Windows 截图走系统自带的 Windows PowerShell 5.1（无需另装组件）；「隐藏本窗口」需宿主进程能枚举到自己的顶层窗口。
+
+Windows 上的其他入口：
+
+- `dsh-team-model` 的真实冷启动回路：`npm run test:coldstart:ps`（`test/coldstart.ps1`，等价于 `coldstart.sh`；`DSH=` 指向 `dsh.cmd`）。
+- `dsh-file-tree` / `dsh-git-graph` / `dsh-usage-meter` 的浏览器 smoke harness（`node test/browser/harness.mjs`）直接可用：`app.asar` 默认在 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\` 或 `%ProgramFiles%\...` 下找（`DSH_ASAR=` 覆盖），生成的 `file:///` URL 已按 Windows 规则编码。
+- `dsh-screenshot` 的手动挂载：`node scripts\patch-entry.mjs mount|unmount|status`（`mount.sh` 只是它的包装）。
+- `dsh-file-edit-mode` 的 TeX/Poppler 工具发现：除 `PATH` 外还会找 MiKTeX / TeX Live / qpdf 的默认安装目录，见该插件 README。
+
 每个插件目录的约定：`package.json`（含 `dsh.bundle.patch`、`engines.dsh`、指向本仓库的 `repository.directory`）、`cordis.patch.yml`、`README.md`、`LICENSE`（MIT）、`icon.svg`、`locale/`，以及自己的测试。两个脚本都按目录扫描，所以新增插件只需在对应分类下新建一个自包含 bundle，无需登记。
 
 ## License

@@ -143,6 +143,8 @@ test("formatting helpers: compact counts, tok/s rounding, money, path ellipsis",
 	assert.equal(mod.fmtMoney(2, "EUR"), "2.00 EUR");
 	assert.equal(mod.fmtPath("/a/b"), "/a/b");
 	assert.equal(mod.fmtPath("/Users/x/Documents/very/long/project/dir"), "…/project/dir  (Users/…)");
+	assert.equal(mod.fmtPath("D:\\Users\\x\\Documents\\very\\long\\project\\dir"), "…\\project\\dir  (D:\\…)");
+	assert.equal(mod.fmtPath("C:\\proj"), "C:\\proj");
 	// The slot translator wins over the embedded table; unknown keys fall back to zh, then en, then the key.
 	const tr = mod.translator((key) => (key === "only.slot" ? "from slot" : key));
 	assert.equal(tr("only.slot"), "from slot");

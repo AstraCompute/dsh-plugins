@@ -41,6 +41,8 @@ const VISIBILITY_TIMEOUT_MS = 8000;
 const HIDE_SETTLE_MS = 320;
 /** Restore attempts before giving up on showing the application again. */
 const SHOW_ATTEMPTS = 3;
+/** Window hidden for the current capture; restore it by handle so another window of the same process is not picked. */
+let hiddenWindowHandle = null;
 /** Cross-origin guard header: a custom header forces a preflight, which this route never grants. */
 const GUARD_HEADER = "x-dsh-screenshot";
 /** Response header reporting whether the application was hidden for one capture. */
@@ -89,8 +91,11 @@ try {
  * The handle is found by enumerating top-level windows of the application pid, not by
  * Process.MainWindowHandle: that property drops to zero as soon as the window is hidden,
  * which would make the restore step impossible. SW_HIDE = 0, SW_RESTORE = 9.
+ * A window that was maximized before it was hidden keeps its WS_MAXIMIZE bit, and
+ * SW_RESTORE would bring it back at its *normal* size — the application would seem to
+ * shrink after every capture. So a zoomed window is shown with SW_SHOWMAXIMIZED = 3.
  */
-const WINDOWS_VISIBILITY_SCRIPT = `param([int]$AppPid, [ValidateSet("query","hide","show")][string]$Action)
+const WINDOWS_VISIBILITY_SCRIPT = `param([int]$AppPid, [ValidateSet("query","hide","show")][string]$Action, [long]$WindowHandle = 0)
 $ErrorActionPreference = "Stop"
 Add-Type -TypeDefinition @"
 using System;
@@ -102,10 +107,12 @@ public static class DshScreenshotWindow {
   [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint command);
   [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
   public static IntPtr FindMainWindow(int pid) {
     IntPtr first = IntPtr.Zero;
+    IntPtr visible = IntPtr.Zero;
     IntPtr titled = IntPtr.Zero;
     EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
       uint owner;
@@ -113,26 +120,31 @@ public static class DshScreenshotWindow {
       if (owner != (uint)pid) return true;
       if (GetWindow(hWnd, 4) != IntPtr.Zero) return true;
       if (first == IntPtr.Zero) first = hWnd;
-      if (titled == IntPtr.Zero && GetWindowTextLength(hWnd) > 0) {
-        titled = hWnd;
-        return false;
+      if (IsWindowVisible(hWnd)) {
+        if (visible == IntPtr.Zero) visible = hWnd;
+        if (GetWindowTextLength(hWnd) > 0) {
+          titled = hWnd;
+          return false;
+        }
       }
       return true;
     }, IntPtr.Zero);
-    return titled != IntPtr.Zero ? titled : first;
+    return titled != IntPtr.Zero ? titled : visible != IntPtr.Zero ? visible : first;
   }
 }
 "@
-$handle = [DshScreenshotWindow]::FindMainWindow($AppPid)
+if ($WindowHandle -ne 0) { $handle = [IntPtr]$WindowHandle } else { $handle = [DshScreenshotWindow]::FindMainWindow($AppPid) }
 if ($handle -eq [IntPtr]::Zero) { Write-Output "unknown"; exit 0 }
 switch ($Action) {
   "hide" { [DshScreenshotWindow]::ShowWindow($handle, 0) | Out-Null }
   "show" {
-    [DshScreenshotWindow]::ShowWindow($handle, 9) | Out-Null
+    if ([DshScreenshotWindow]::IsZoomed($handle)) { [DshScreenshotWindow]::ShowWindow($handle, 3) | Out-Null }
+    else { [DshScreenshotWindow]::ShowWindow($handle, 9) | Out-Null }
     [DshScreenshotWindow]::SetForegroundWindow($handle) | Out-Null
   }
 }
-if ([DshScreenshotWindow]::IsWindowVisible($handle)) { Write-Output "true" } else { Write-Output "false" }
+if ($Action -eq "hide") { Write-Output ([string]$handle.ToInt64()) }
+elseif ([DshScreenshotWindow]::IsWindowVisible($handle)) { Write-Output "true" } else { Write-Output "false" }
 `;
 
 /** Every candidate heartbeat location, so one denied path cannot hide a successful load. */
@@ -245,10 +257,16 @@ function delay(ms) {
 	});
 }
 
-/** Write one helper script into the per-capture temp directory and return its path. */
+/**
+ * Write one helper script into the per-capture temp directory and return its path.
+ * A `.ps1` gets a UTF-8 BOM: Windows PowerShell 5.1 decodes a BOM-less script
+ * with the ANSI code page (GBK on a Chinese system), so any non-ASCII byte would
+ * be misread. Both scripts are ASCII today; the BOM keeps that a non-issue.
+ */
 async function writeScript(dir, name, text) {
 	const path = join(dir, name);
-	await writeFile(path, text, "utf8");
+	const body = name.toLowerCase().endsWith(".ps1") ? "\uFEFF" + text : text;
+	await writeFile(path, body, "utf8");
 	return path;
 }
 
@@ -272,9 +290,15 @@ async function captureWindowsDesktop(file, dir) {
 }
 
 /** Run one window-visibility action against the owning application pid (Windows). */
-async function runWindowsVisibility(scriptPath, action) {
-	const stdout = await runPowerShellFile(scriptPath, ["-AppPid", String(applicationPid()), "-Action", action], VISIBILITY_TIMEOUT_MS);
+async function runWindowsVisibility(scriptPath, action, extraArgs = []) {
+	const stdout = await runPowerShellFile(scriptPath, ["-AppPid", String(applicationPid()), "-Action", action, ...extraArgs], VISIBILITY_TIMEOUT_MS);
 	return typeof stdout === "string" ? stdout : "";
+}
+
+/** Parse the HWND printed by the hide action; null for anything else ("unknown"). */
+function parseWindowHandle(text) {
+	const value = Number(String(text).trim());
+	return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
 /**
@@ -340,12 +364,19 @@ async function hideApplicationWindows() {
 	try {
 		const script = await writeScript(dir, "window.ps1", WINDOWS_VISIBILITY_SCRIPT);
 		try {
-			await runWindowsVisibility(script, "hide");
+			const handle = parseWindowHandle(await runWindowsVisibility(script, "hide"));
+			if (handle === null) return false;
+			hiddenWindowHandle = handle;
 		} catch (error) {
-			return false;
+			if (error !== null && error !== undefined && error.code === "ENOENT") return false;
+			// A timeout or pipe failure can arrive after ShowWindow already ran:
+			// report "possibly hidden" so the caller still runs the restore path.
+			return true;
 		}
 		try {
-			return parseVisibility(await runWindowsVisibility(script, "query")) === false;
+			// Query the same handle: once the main window is hidden, FindMainWindow
+			// could pick another (still visible) window of the same process.
+			return parseVisibility(await runWindowsVisibility(script, "query", ["-WindowHandle", String(hiddenWindowHandle)])) !== true;
 		} catch (error) {
 			/* the hide was issued; assume it took so the finally block still restores the window */
 			return true;
@@ -361,13 +392,17 @@ async function showApplicationWindows() {
 	try {
 		const script = await writeScript(dir, "window.ps1", WINDOWS_VISIBILITY_SCRIPT);
 		for (let attempt = 0; attempt < SHOW_ATTEMPTS; attempt += 1) {
+			const handleArgs = attempt === 0 && hiddenWindowHandle !== null ? ["-WindowHandle", String(hiddenWindowHandle)] : [];
 			try {
-				await runWindowsVisibility(script, "show");
+				await runWindowsVisibility(script, "show", handleArgs);
 			} catch (error) {
 				/* fall through to the visibility query */
 			}
 			try {
-				if (parseVisibility(await runWindowsVisibility(script, "query")) === true) return true;
+				if (parseVisibility(await runWindowsVisibility(script, "query", handleArgs)) === true) {
+					hiddenWindowHandle = null;
+					return true;
+				}
 			} catch (error) {
 				/* retry */
 			}
@@ -591,6 +626,8 @@ const __testing = {
 	showApplication,
 	readApplicationVisible,
 	parseVisibility,
+	parseWindowHandle,
+	writeScript,
 	systemEventsTarget,
 	applicationPid,
 	originAllowed,

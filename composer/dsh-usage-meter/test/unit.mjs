@@ -46,7 +46,7 @@ import {
 } from "../lib/quota.js";
 import { scanAllHistoryDaily, scanProjectHistory } from "../lib/history.js";
 import { beijingMonthWindow, bucketDay, fetchDeepSeekUsage, glmUsageDays, mergeUsageDays, parseDeepSeekUsageByApiKey, shanghaiMonth, slotTokens } from "../lib/official.js";
-import { StateStore, defaultState } from "../lib/store.js";
+import { StateStore, defaultState, writeAtomic } from "../lib/store.js";
 import { decodeInput, normalizeConfig } from "../index.js";
 
 const LIMITS = { peakMinTokens: 16, peakMinDecodeMs: 100 };
@@ -398,6 +398,46 @@ test("StateStore persists atomically and reloads", async () => {
 		again.dispose();
 		assert.deepEqual(again.get().sessions, {});
 		assert.deepEqual(emptyBuckets(), { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+test("writeAtomic retries a rename the target briefly refuses, then gives up with that error", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-rename-"));
+	try {
+		const file = path.join(root, "state.json");
+		fs.writeFileSync(file, "old");
+		// A Windows scanner holds the target: the first two renames fail EPERM, the third lands.
+		let attempts = 0;
+		const flaky = (from, to, callback) => {
+			attempts += 1;
+			if (attempts <= 2) {
+				callback(Object.assign(new Error("EPERM: operation not permitted"), { code: "EPERM" }));
+				return;
+			}
+			fs.rename(from, to, callback);
+		};
+		await writeAtomic(file, "new", { rename: flaky, delayMs: 1 });
+		assert.equal(attempts, 3, "two transient failures were retried");
+		assert.equal(fs.readFileSync(file, "utf8"), "new", "the final rename replaced the document");
+		assert.equal(fs.existsSync(file + ".tmp-" + String(process.pid)), false, "no temp file is left behind");
+
+		// A non-transient error is reported at once, and exhaustion is reported as the last error.
+		let permanentCalls = 0;
+		const permanent = (from, to, callback) => {
+			permanentCalls += 1;
+			callback(Object.assign(new Error("ENOENT: no such file"), { code: "ENOENT" }));
+		};
+		await assert.rejects(writeAtomic(file, "x", { rename: permanent, delayMs: 1 }), (error) => error.code === "ENOENT");
+		assert.equal(permanentCalls, 1, "a non-transient failure is not retried");
+		let transientCalls = 0;
+		const locked = (from, to, callback) => {
+			transientCalls += 1;
+			callback(Object.assign(new Error("EBUSY: busy"), { code: "EBUSY" }));
+		};
+		await assert.rejects(writeAtomic(file, "x", { rename: locked, delayMs: 1, retries: 2 }), (error) => error.code === "EBUSY");
+		assert.equal(transientCalls, 3, "retries + 1 attempts, then the last error surfaces");
 	} finally {
 		fs.rmSync(root, { recursive: true, force: true });
 	}

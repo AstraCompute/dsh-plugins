@@ -118,9 +118,11 @@ sh test/coldstart.sh                        # 真实冷启动回路，见下
 
 46 个用例：**已保存模型的「不可用」只在目录就绪且确实缺少时才标注，目录读取中 / 失败 / 个别提供方失败各有说明与重试，目录读取失败自动重试，预设下拉同理；每次保存与重置保留上一版为 `state.json.bak`**；Host 的类型（含预设 id 校验）/配对/规则/上限校验、关键字边界、分类顺序、选模型决策（显式 › 类型 › 配对）、请求解码、文档存储（原子写入、冲突、跨进程重读、旧文档无配对）、`agent/created` 对各类子 Agent 的处理（含预设切换与切换失败不阻塞分流）、最近记录、每套上限的 guard 与运行时硬上限同步；**冷启动**（用一个按 Cordis 语义写的上下文：`apply` 时没有任何服务激活、之后逐个激活）——路由 / guard / 类型提示 / 硬上限同步各自在自己的服务激活时才注册、服务重启后重新注册且不泄漏、没有 `webServer` 的组合照样分流、读取视图在对应服务激活后才报告运行时上限与压缩可用；浏览器侧的加载器契约、`defaultModel` 解码、目录合并、规则/配对/上限语义、预置类型、阈值解析、`apply` 只注册设置分区、默认模型/全局上限/阈值的写入与失败反馈、路由暂时不存在时自动重试与错误提示、用最小 hooks 运行器渲染设置页。
 
-### 冷启动回路（`test/coldstart.sh`）
+### 冷启动回路（`test/coldstart.sh` / Windows：`test/coldstart.ps1`）
 
 单测到不了真正的启动路径，所以另有一条真实回路：在独立的 `DSH_HOME` 里用自带的 web 模板建一个一次性 profile（`/tmp/dsh-team-model-coldstart`），把本目录 link 进去，`dsh --no-open --port 0` 冷启动，等它打印入口 URL，用启动令牌换取会话 cookie，然后发送设置页加载时发出的同一个请求 `POST /dsh-team-model {"action":"read"}`。路由返回 `200` + `{"ok":true}` 即通过；`405` 表示路径尚无路由（静态回退在应答——修复前每次冷启动都是这样）。需要已安装的 DeepSeek Harness（可用 `DSH=`、`DSH_HOME=`、`PROFILE=` 覆盖），每次约 5 秒。
+
+Windows 上用 `npm run test:coldstart:ps`（即 `powershell -NoProfile -File test/coldstart.ps1`），语义相同：临时 home 在 `%TEMP%\dsh-team-model-coldstart`，`DSH` 环境变量指向 `dsh.cmd`（默认依次找 PATH 与 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`、`%ProgramFiles%\...`），启动令牌换 cookie 用 `Invoke-WebRequest`，结束时 `taskkill /T` 结束 `dsh.cmd` 拉起的整棵 Electron 进程树。
 
 ## 许可
 

@@ -187,12 +187,23 @@ export async function discoverRepos(cwd, io = fs.promises) {
 /* service                                                             */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Whether `target` is `base` itself or lives below it. `path.relative` also
+ * normalises separators and, on win32, compares case-insensitively — a string
+ * prefix check would reject a Session whose cwd arrives as `D:/proj`.
+ */
+function isInside(base, target) {
+	const rel = path.relative(base, target);
+	return rel === "" || (!path.isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + path.sep));
+}
+
 /** Resolve `repoRel` ("" or a relative path) under `cwd`, refusing escapes. */
 export function resolveRepoDir(cwd, repoRel) {
-	if (typeof repoRel !== "string" || repoRel === "") return cwd;
+	const base = path.resolve(cwd);
+	if (typeof repoRel !== "string" || repoRel === "") return base;
 	if (path.isAbsolute(repoRel) || /^[A-Za-z]:/.test(repoRel)) throw new GraphError("INVALID_REPO", "repo 必须是相对路径");
-	const abs = path.resolve(cwd, repoRel);
-	if (abs !== cwd && !abs.startsWith(cwd.endsWith(path.sep) ? cwd : cwd + path.sep)) throw new GraphError("INVALID_REPO", "repo 超出当前项目目录");
+	const abs = path.resolve(base, repoRel);
+	if (!isInside(base, abs)) throw new GraphError("INVALID_REPO", "repo 超出当前项目目录");
 	return abs;
 }
 

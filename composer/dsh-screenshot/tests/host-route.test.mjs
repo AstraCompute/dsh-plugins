@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -45,7 +47,9 @@ test("status reports the native capability without touching the crosshair", asyn
 	assert.equal(response.status, 200);
 	assert.equal(response.body.ok, true);
 	assert.equal(typeof response.body.platform, "string");
-	assert.equal(response.body.native, process.platform === "darwin" && existsSync("/usr/sbin/screencapture"));
+	// Windows always resolves a PowerShell candidate (the absolute one under %SystemRoot%),
+	// so its native path is advertised on win32 as well.
+	assert.equal(response.body.native, process.platform === "win32" || (process.platform === "darwin" && existsSync("/usr/sbin/screencapture")));
 });
 
 test("a GET on the capture route is refused before any capture runs", async () => {
@@ -96,7 +100,7 @@ test("status advertises the window-hiding capability", async () => {
 	assert.equal(response.status, 200);
 	assert.equal(typeof response.body.hide, "boolean");
 	assert.equal(response.body.hide, testing.hideSupported());
-	assert.equal(response.body.hide, process.platform === "darwin" && existsSync("/usr/bin/osascript"));
+	assert.equal(response.body.hide, process.platform === "win32" || (process.platform === "darwin" && existsSync("/usr/bin/osascript")));
 });
 
 test("the hide flag never runs a capture on a GET", async () => {
@@ -163,4 +167,27 @@ test("the Windows helper scripts stay complete and platform-correct", async () =
 	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /ShowWindow\(\$handle, 0\)/);
 	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /ShowWindow\(\$handle, 9\)/);
 	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /IsWindowVisible/);
+	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /\[long\]\$WindowHandle = 0/);
+	// A window hidden while maximized must come back maximized: SW_RESTORE alone would shrink it.
+	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /IsZoomed\(IntPtr hWnd\)/);
+	assert.match(testing.WINDOWS_VISIBILITY_SCRIPT, /if \(\[DshScreenshotWindow\]::IsZoomed\(\$handle\)\) \{ \[DshScreenshotWindow\]::ShowWindow\(\$handle, 3\) \| Out-Null \}/);
+	assert.equal(testing.parseWindowHandle("123456"), 123456);
+	assert.equal(testing.parseWindowHandle("unknown"), null);
+	assert.equal(testing.parseWindowHandle("0"), null);
+});
+
+test("a .ps1 helper is written with a UTF-8 BOM so Windows PowerShell 5.1 cannot misdecode it", async () => {
+	const testing = await loadHost();
+	const dir = await mkdtemp(join(tmpdir(), "dsh-screenshot-bom-"));
+	try {
+		const script = await testing.writeScript(dir, "window.ps1", "param($x)\nWrite-Output $x\n");
+		const ps1 = await readFile(script);
+		assert.deepEqual([...ps1.subarray(0, 3)], [0xef, 0xbb, 0xbf], "the BOM leads the script");
+		assert.equal(ps1.subarray(3).toString("utf8"), "param($x)\nWrite-Output $x\n", "the body follows unchanged");
+		// Only PowerShell scripts carry the mark; a data file must stay byte-exact.
+		const plain = await testing.writeScript(dir, "note.txt", "hello");
+		assert.equal(await readFile(plain, "utf8"), "hello");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });

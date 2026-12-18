@@ -32,14 +32,16 @@ function fakeResponse() {
 async function call(url, method, headers = {}) {
 	const response = fakeResponse();
 	await __testing.handleRequest({ url, method, headers }, response);
-	const body = response.body === undefined || response.body === null ? null : typeof response.body === "string" ? response.body : Buffer.isBuffer(response.body) ? response.body.toString("utf8") : String(response.body);
+	const raw = response.body;
+	const isBinary = Buffer.isBuffer(raw);
+	const body = raw === undefined || raw === null ? null : typeof raw === "string" ? raw : isBinary ? raw.toString("utf8") : String(raw);
 	let parsed = null;
 	try {
 		parsed = JSON.parse(body);
 	} catch (error) {
 		parsed = null;
 	}
-	return { status: response.status, headers: response.headers, body: parsed };
+	return { status: response.status, headers: response.headers, body: parsed, bytes: isBinary ? raw.byteLength : null };
 }
 
 const status = await call("/dsh-screenshot/status", "GET");

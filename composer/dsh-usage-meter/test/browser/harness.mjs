@@ -27,13 +27,22 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { totalTokens } from "../../lib/fold.js";
 import { withResetFallbacks } from "../../lib/quota.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
-const ASAR = process.env.DSH_ASAR ?? "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar";
+/** app.asar of a standard desktop install on this platform (macOS bundle, or the Windows per-user / system install). */
+function defaultAsar() {
+	const candidates = ["/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"];
+	if (process.env.LOCALAPPDATA) candidates.push(path.join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness", "resources", "app.asar"));
+	if (process.env.ProgramFiles) candidates.push(path.join(process.env.ProgramFiles, "DeepSeek Harness", "resources", "app.asar"));
+	return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0];
+}
+const ASAR = process.env.DSH_ASAR ?? defaultAsar();
+/** file: URL of a path on any platform (`file://` + a Windows path is not a URL). */
+const fileUrl = (p) => pathToFileURL(p).href;
 const REACT_PKG = "@deepseek-ai/dsh-client-ui-react";
 const PANEL_PKG = "@deepseek-ai/dsh-client-ui-session-panel";
 const cacheDir = path.join(here, ".cache");
@@ -70,12 +79,18 @@ function openAsar(file) {
 /** A snapshot with the exact shape of `buildSnapshot()`; `--live` reads real state instead. */
 function snapshot() {
 	const stateFile = path.join(process.env.DSH_HOME ?? path.join(os.homedir(), ".dsh"), "usage-meter", "state.json");
-	const s = JSON.parse(fs.readFileSync(stateFile, "utf8"));
-	const [sessionId] = Object.entries(s.sessions).sort((a, b) => b[1].steps - a[1].steps)[0] ?? [];
-	if (!sessionId) throw new Error("state.json has no sessions yet; open a session in DSH first");
-	const r = s.sessions[sessionId];
+	// The plugin may never have run here (a fresh clone, CI, a new machine): an
+	// empty state renders the same view with zeroed numbers instead of crashing.
+	let s = { sessions: {}, projects: {}, quota: {} };
+	try {
+		s = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+	} catch (error) {
+		if (error?.code !== "ENOENT") throw error;
+	}
+	const empty = { steps: 0, decodeMs: 0, decodeTokens: 0, requests: 0, throughSeq: 0, peak: null };
+	const [sessionId, r = empty] = Object.entries(s.sessions ?? {}).sort((a, b) => b[1].steps - a[1].steps)[0] ?? ["harness-session"];
 	const cwd = r.cwd ?? os.homedir();
-	const p = s.projects[cwd] ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, requests: 0, sessions: {}, firstAt: null, lastAt: null, scannedAt: null };
+	const p = s.projects?.[cwd] ?? { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, requests: 0, sessions: {}, firstAt: null, lastAt: null, scannedAt: null };
 	const q = s.quota ?? {};
 	// Same fallback the Host applies to the parsed windows (the monitor omits
 	// nextResetTime when a window rolls over).
@@ -87,7 +102,7 @@ function snapshot() {
 			limits: { peakMinTokens: 16, peakMinDecodeMs: 100 },
 			session: { id: sessionId, cwd, steps: r.steps, timedSteps: r.timedSteps ?? 0, decodeMs: r.decodeMs, decodeTokens: r.decodeTokens, avgTps: r.decodeMs > 0 ? r.decodeTokens / (r.decodeMs / 1000) : null, peak: r.peak, requests: r.requests, counted: r.throughSeq > 0 },
 			allTime: { peak: s.allTime?.peak ?? null, updatedAt: s.allTime?.updatedAt ?? null },
-			project: { cwd, name: path.basename(cwd), inputTokens: p.inputTokens, outputTokens: p.outputTokens, cacheReadTokens: p.cacheReadTokens, cacheWriteTokens: p.cacheWriteTokens, total: totalTokens(p), requests: p.requests, sessions: Object.keys(p.sessions).length, firstAt: p.firstAt, lastAt: p.lastAt, scannedAt: p.scannedAt, known: s.projects[cwd] !== undefined },
+			project: { cwd, name: path.basename(cwd), inputTokens: p.inputTokens, outputTokens: p.outputTokens, cacheReadTokens: p.cacheReadTokens, cacheWriteTokens: p.cacheWriteTokens, total: totalTokens(p), requests: p.requests, sessions: Object.keys(p.sessions).length, firstAt: p.firstAt, lastAt: p.lastAt, scannedAt: p.scannedAt, known: s.projects?.[cwd] !== undefined },
 			quota: {
 				fetchedAt: q.fetchedAt ?? null, refreshing: false, refreshMinutes: 10, autoRefreshSeconds: 60,
 				keyRefs: { glm: q.glmRef ?? "ZAI_CODING_CN_API_KEY", deepseek: q.deepseekRef ?? "DEEPSEEK_API_KEY", glmCandidates: ["ZAI_CODING_CN_API_KEY", "ZAI_API_KEY", "GLM_API_KEY"], deepseekCandidates: ["DEEPSEEK_API_KEY"] },
@@ -129,7 +144,7 @@ for (const file of ["client.js", "client.rolldown-runtime.js", "client.react.js"
 	chunks.push(file);
 }
 const mock = snapshot();
-const clientJs = "file://" + path.join(root, "client.js");
+const clientJs = fileUrl(path.join(root, "client.js"));
 
 // The shipped Session-panel stylesheet, so the section's `data-row-part` rows
 // inherit the real typography and heights in the harness.
@@ -375,5 +390,5 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
 const out = path.join(cacheDir, "index.html");
 fs.writeFileSync(out, html);
 console.log("harness: " + out);
-console.log("layout_audit  file://" + out + "?w=864");
-console.log("layout_assert file://" + out + "?w=864   (also try ?w=760 for a narrow dock)");
+console.log("layout_audit  " + fileUrl(out) + "?w=864");
+console.log("layout_assert " + fileUrl(out) + "?w=864   (also try ?w=760 for a narrow dock)");

@@ -28,14 +28,17 @@ export function stripTexComment(line) {
  */
 export function detectLatexEngine(source, requested = 'auto') {
   let autoEngine = 'pdflatex';
-  if (LUATEX_HINT.test(source)) autoEngine = 'lualatex';
-  else if (XETEX_HINT.test(source)) autoEngine = 'xelatex';
+  // Editors on Windows commonly save TeX sources with a UTF-8 BOM; without
+  // stripping it the leading U+FEFF hides the `% !TEX program=…` first line.
+  const text = source.replace(/^\uFEFF/, '');
+  if (LUATEX_HINT.test(text)) autoEngine = 'lualatex';
+  else if (XETEX_HINT.test(text)) autoEngine = 'xelatex';
 
   if (requested !== 'auto') {
     if (!ENGINE_RE.test(requested)) throw new Error(`unsupported LaTeX engine: ${requested}`);
     return { engine: requested, autoEngine, source: 'explicit' };
   }
-  const magic = MAGIC_RE.exec(source.slice(0, 100_000));
+  const magic = MAGIC_RE.exec(text.slice(0, 100_000));
   if (magic) {
     const engine = magic[1].toLowerCase();
     return engine === 'latexmk'

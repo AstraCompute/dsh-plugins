@@ -274,7 +274,8 @@ window.__ModuleLoader__.load({
 		 */
 		async function cropCapturedBlob(blob, labels) {
 			var canvas = await blobToCanvas(blob);
-			var selection = await openCropper({ sourceCanvas: canvas, labels: labels });
+			// The host captured the whole desktop: show it across the monitor, not shrunk into the page.
+			var selection = await openCropper({ sourceCanvas: canvas, labels: labels, fullscreen: true });
 			if (selection === null) return null;
 			var cropped = await canvasToBlob(cropCanvas(canvas, selection));
 			return new File([cropped], screenshotName(new Date()), { type: "image/png" });
@@ -315,12 +316,17 @@ window.__ModuleLoader__.load({
 		}
 		/**
 		 * Open the modal region picker over one captured frame.
-		 * @param options - captured frame canvas plus resolved copy.
+		 * @param options - captured frame canvas, resolved copy, and `fullscreen`:
+		 *   when true the document asks for fullscreen so a whole-desktop capture fills
+		 *   the monitor instead of being shrunk into the page (the Windows path and the
+		 *   display fallback). A refused request — no user activation left, or a host
+		 *   that forbids it — simply keeps the in-page overlay.
 		 * @returns the chosen image-space rectangle, or null when the user cancels.
 		 */
 		function openCropper(options) {
 			var canvas = options.sourceCanvas;
 			var labels = options.labels;
+			var wantFullscreen = options.fullscreen === true;
 			return new Promise((resolve) => {
 				if (typeof document === "undefined" || typeof window === "undefined") {
 					resolve(null);
@@ -329,19 +335,12 @@ window.__ModuleLoader__.load({
 				ensureStyles(document);
 				var imageWidth = canvas.width;
 				var imageHeight = canvas.height;
-				var maxWidth = Math.max(240, window.innerWidth - 96);
-				var maxHeight = Math.max(160, window.innerHeight - 176);
-				var scale = fitScale(imageWidth, imageHeight, maxWidth, maxHeight);
-				var displayWidth = Math.max(1, Math.round(imageWidth * scale));
-				var displayHeight = Math.max(1, Math.round(imageHeight * scale));
 				var overlay = document.createElement("div");
 				overlay.className = "dsh-screenshot-overlay";
 				overlay.setAttribute("role", "dialog");
 				overlay.setAttribute("aria-label", labels.title);
 				var stage = document.createElement("div");
 				stage.className = "dsh-screenshot-stage";
-				stage.style.width = String(displayWidth) + "px";
-				stage.style.height = String(displayHeight) + "px";
 				var frame = document.createElement("img");
 				frame.className = "dsh-screenshot-frame";
 				frame.alt = "";
@@ -375,7 +374,11 @@ window.__ModuleLoader__.load({
 				} catch (error) {
 					/* focus is best-effort: the keydown listener is window-level either way */
 				}
-				var rect = { x: 0, y: 0, width: displayWidth, height: displayHeight };
+				/** Stage geometry for the current viewport; layout() keeps it in step with resize and fullscreen. */
+				var scale = 1;
+				var displayWidth = 0;
+				var displayHeight = 0;
+				var rect = { x: 0, y: 0, width: 0, height: 0 };
 				var dragStart = null;
 				var settled = false;
 				function renderSelection() {
@@ -388,7 +391,52 @@ window.__ModuleLoader__.load({
 					sizeTag.style.left = String(Math.round(rect.x)) + "px";
 					sizeTag.style.top = String(top < 2 ? Math.round(rect.y) + 4 : top) + "px";
 				}
-				renderSelection();
+				/**
+				 * Fit the stage into the current viewport and carry the selection over by its
+				 * image-space region, so entering fullscreen (or a resize) rescales rather than
+				 * resets the user's drag. The first call selects the whole frame.
+				 */
+				function layout() {
+					var maxWidth = Math.max(240, window.innerWidth - 96);
+					var maxHeight = Math.max(160, window.innerHeight - 176);
+					var nextScale = fitScale(imageWidth, imageHeight, maxWidth, maxHeight);
+					var carried = displayWidth > 0 ? toImageRect(rect, scale, imageWidth, imageHeight) : null;
+					scale = nextScale;
+					displayWidth = Math.max(1, Math.round(imageWidth * scale));
+					displayHeight = Math.max(1, Math.round(imageHeight * scale));
+					stage.style.width = String(displayWidth) + "px";
+					stage.style.height = String(displayHeight) + "px";
+					if (carried === null) rect = { x: 0, y: 0, width: displayWidth, height: displayHeight };
+					else rect = { x: carried.x * scale, y: carried.y * scale, width: carried.width * scale, height: carried.height * scale };
+					renderSelection();
+				}
+				var fullscreenSupported = wantFullscreen && typeof document.fullscreenEnabled === "boolean" && typeof document.documentElement.requestFullscreen === "function";
+				/** Chromium consumes Esc to leave fullscreen before the page sees it: that counts as cancel. */
+				function onFullscreenChange() {
+					if (document.fullscreenElement === null && !settled) finish(null);
+				}
+				function onResize() {
+					if (!settled) layout();
+				}
+				function enterFullscreen() {
+					if (!fullscreenSupported || document.fullscreenElement !== null) return;
+					try {
+						var request = document.documentElement.requestFullscreen({ navigationUI: "hide" });
+						if (request !== undefined && request !== null && typeof request.catch === "function") request.catch(function () { /* refused: the overlay stays page-sized */ });
+					} catch (error) {
+						/* refused: the overlay stays page-sized */
+					}
+				}
+				function leaveFullscreen() {
+					if (!fullscreenSupported || document.fullscreenElement === null) return;
+					try {
+						var exit = document.exitFullscreen();
+						if (exit !== undefined && exit !== null && typeof exit.catch === "function") exit.catch(function () { /* already left */ });
+					} catch (error) {
+						/* already left */
+					}
+				}
+				layout();
 				function pointOf(event) {
 					var box = stage.getBoundingClientRect();
 					return {
@@ -438,6 +486,8 @@ window.__ModuleLoader__.load({
 				}
 				function cleanup() {
 					window.removeEventListener("keydown", onKeyDown, true);
+					window.removeEventListener("resize", onResize);
+					document.removeEventListener("fullscreenchange", onFullscreenChange);
 					stage.removeEventListener("pointerdown", onPointerDown);
 					stage.removeEventListener("pointermove", onPointerMove);
 					stage.removeEventListener("pointerup", onPointerUp);
@@ -445,6 +495,7 @@ window.__ModuleLoader__.load({
 					cancelButton.removeEventListener("click", onCancel);
 					confirmButton.removeEventListener("click", onConfirm);
 					overlay.remove();
+					leaveFullscreen();
 					if (previousActive !== null && previousActive !== undefined && typeof previousActive.focus === "function") {
 						try {
 							previousActive.focus({ preventScroll: true });
@@ -470,8 +521,11 @@ window.__ModuleLoader__.load({
 				stage.addEventListener("pointerup", onPointerUp);
 				stage.addEventListener("pointercancel", onPointerUp);
 				window.addEventListener("keydown", onKeyDown, true);
+				window.addEventListener("resize", onResize);
+				document.addEventListener("fullscreenchange", onFullscreenChange);
 				cancelButton.addEventListener("click", onCancel);
 				confirmButton.addEventListener("click", onConfirm);
+				enterFullscreen();
 			});
 		}
 		//#endregion
@@ -639,7 +693,7 @@ window.__ModuleLoader__.load({
 			} finally {
 				stopTracks(stream);
 			}
-			var selection = await openCropper({ sourceCanvas: canvas, labels: labels });
+			var selection = await openCropper({ sourceCanvas: canvas, labels: labels, fullscreen: true });
 			if (selection === null) return null;
 			var blob = await canvasToBlob(cropCanvas(canvas, selection));
 			return new File([blob], screenshotName(new Date()), { type: "image/png" });

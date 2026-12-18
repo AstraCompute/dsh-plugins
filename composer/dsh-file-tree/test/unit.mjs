@@ -129,7 +129,10 @@ test("walkTree: caps and symlink loops", async () => {
 		fs.mkdirSync(path.join(dir, "a/b/c"), { recursive: true });
 		fs.writeFileSync(path.join(dir, "a/b/c/leaf.txt"), "x");
 		// A symlinked directory must be listed as a link, never followed.
-		fs.symlinkSync(dir, path.join(dir, "a/loop"));
+		// Windows only grants symlinks to admins; a directory junction is the same
+		// reparse-point kind to the walker (dirent.isSymbolicLink() === true) and
+		// works for every user.
+		fs.symlinkSync(dir, path.join(dir, "a/loop"), process.platform === "win32" ? "junction" : "dir");
 		const depth = await walkTree(dir, normalizeConfig({ maxDepth: 2 }), fakeIo());
 		const a = depth.tree.children.find((c) => c.name === "a");
 		assert.equal(a.cut, undefined);
@@ -153,9 +156,19 @@ test("walkTree: caps and symlink loops", async () => {
 test("walkTree: an unreadable directory becomes an error node instead of a failed scan", async () => {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dsh-file-tree-err-"));
 	try {
-		fs.mkdirSync(path.join(dir, "locked"));
-		fs.chmodSync(path.join(dir, "locked"), 0o000);
-		const io = fakeIo();
+		const locked = path.join(dir, "locked");
+		fs.mkdirSync(locked);
+		// chmod does not deny reads on Windows (ACLs govern access there), so emulate
+		// the EACCES the filesystem face reports; POSIX keeps using a real 000 directory.
+		const io = process.platform === "win32"
+			? fakeIo({
+				readdir: async (target, ...args) => {
+					if (path.resolve(target) === path.resolve(locked)) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+					return fs.promises.readdir(target, ...args);
+				},
+			})
+			: fakeIo();
+		if (process.platform !== "win32") fs.chmodSync(locked, 0o000);
 		const result = await walkTree(dir, normalizeConfig(null), io);
 		if (process.getuid?.() === 0) {
 			// Root reads everything; the branch below cannot be exercised here.
@@ -167,7 +180,7 @@ test("walkTree: an unreadable directory becomes an error node instead of a faile
 			assert.equal(result.truncated, false);
 		}
 	} finally {
-		fs.chmodSync(path.join(dir, "locked"), 0o755);
+		if (process.platform !== "win32") fs.chmodSync(path.join(dir, "locked"), 0o755);
 		fs.rmSync(dir, { recursive: true, force: true });
 	}
 });

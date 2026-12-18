@@ -17,7 +17,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
@@ -51,4 +51,4 @@ const out = path.join(here, ".cache", "center-check.html");
 fs.mkdirSync(path.dirname(out), { recursive: true });
 fs.writeFileSync(out, html);
 console.log("center-check: " + out);
-console.log("layout_assert file://" + out);
+console.log("layout_assert " + pathToFileURL(out).href);

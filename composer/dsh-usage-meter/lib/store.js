@@ -10,6 +10,9 @@ import path from "node:path";
 
 /** How long a mutation waits before hitting the disk. */
 const FLUSH_DELAY_MS = 2000;
+/** Rename retries when the target is briefly locked (see writeAtomic). */
+const RENAME_RETRIES = 5;
+const RENAME_DELAY_MS = 40;
 
 export function defaultState() {
 	return {
@@ -27,7 +30,34 @@ function isObject(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function writeAtomic(file, text) {
+/**
+ * Rename `tmp` over `file`, retrying a few times on the transient errors a
+ * Windows host produces when another process (antivirus, search indexer, a
+ * reader) holds the target without FILE_SHARE_DELETE: EPERM, EACCES, EBUSY.
+ * POSIX never raises these for rename, so the first attempt always settles.
+ */
+function renameOver(tmp, file, attempt, options) {
+	const { retries, delayMs, rename } = options;
+	rename(tmp, file, (error) => {
+		if (!error) {
+			options.done();
+			return;
+		}
+		const transient = error.code === "EPERM" || error.code === "EACCES" || error.code === "EBUSY";
+		if (transient && attempt < retries) {
+			const timer = setTimeout(() => renameOver(tmp, file, attempt + 1, options), delayMs * (attempt + 1));
+			timer.unref?.();
+			return;
+		}
+		options.fail(error);
+	});
+}
+
+/**
+ * Write `text` to `file` through a sibling temp file and a rename.
+ * @param options - `{ retries, delayMs, rename }`; tests inject `rename`.
+ */
+export function writeAtomic(file, text, { retries = RENAME_RETRIES, delayMs = RENAME_DELAY_MS, rename = fs.rename } = {}) {
 	return new Promise((resolve, reject) => {
 		fs.mkdir(path.dirname(file), { recursive: true }, (mkdirError) => {
 			if (mkdirError) {
@@ -40,7 +70,7 @@ function writeAtomic(file, text) {
 					reject(writeError);
 					return;
 				}
-				fs.rename(tmp, file, (renameError) => (renameError ? reject(renameError) : resolve()));
+				renameOver(tmp, file, 0, { retries, delayMs, rename, done: resolve, fail: reject });
 			});
 		});
 	});

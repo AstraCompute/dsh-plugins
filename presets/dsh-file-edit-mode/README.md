@@ -123,6 +123,8 @@ node --test test/*.test.mjs
 
 测试需要能找到带 `python-docx`/`python-pptx`/`openpyxl`/`pypdf`/`Pillow` 的 Python（优先 `$DSH_HOME/dsh-runtimes/dsh-primary-runtime` 内置环境，可用 `TEST_PYTHON`/`DSH_PYTHON` 覆盖）；LaTeX 测试在缺少 `pdflatex`/`xelatex`/`bibtex`/`latexmk` 时自动跳过。
 
+**Windows**：同一命令在 PowerShell 里运行即可（`node --test test/*.test.mjs`）。内置 Python 的位置按 Windows 布局查找（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`）；TeX/Poppler 工具除了 `PATH`，还会在 MiKTeX 默认安装目录（`%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64`、`%ProgramFiles%\MiKTeX\...`）、TeX Live（`<盘>:\texlive\<年份>\bin\windows` 或 `%USERPROFILE%\texlive\<年份>\bin\windows`，取最新年份）和 `%ProgramFiles%\qpdf\bin` 里找。子进程统一以 UTF-8 与 Python 交换 stdin/stdout（中文 Windows 默认是 GBK，否则 PDF 元数据会乱码）；超时/中止用 `taskkill /T` 结束整棵进程树（`latexmk` 会再拉起 `xelatex`/`bibtex`，只杀直接子进程会让调用永远不返回）。
+
 测试夹具由 `test/fixtures.py` 生成，包含有效 docx/pptx/xlsx/pdf、损坏关系/XML/重复 ZIP 条目、空幻灯片、错误单元格、未重算与已缓存公式、加密/截断 PDF、LaTeX 正常/错误/未定义引用/中文/盒警告/参考文献样例。
 
 ## 已做验证
@@ -133,9 +135,9 @@ node --test test/*.test.mjs
 - **安装**：在本机 Desktop profile 用 `plugin_manager install_bundle` 安装，返回 `application: "applied"`，profile 依赖已链接到本目录；`plugin_manager list_plugins` 显示 `include:preset-file-edit` 为 enabled/active（同一次安装唯一警告来自既有无关插件 message-recall）。
 - **在隔离 DSH 实例中的浏览器验证**：用临时 `DSH_HOME` 新建仅含 `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` + 本 bundle 的 profile，启动 `dsh web --port 0 --no-open`（同版本 `0.3.0-rc.2`），用 Chromium 打开带启动令牌的 URL；新会话模式选择器列出 6 个预置（标准、聊天、PTC、极简、创造、文件编辑），点选「文件编辑模式」后选择器标签变为「文件编辑模式」且没有拒绝提示。随后打开「插件」页，已安装插件列表中显示标题「文件编辑模式」及 locale 中的中文描述。未在该临时实例中运行模型对话；临时实例已停止并删除。
 - **脚本路径解析**：按 `cordis.patch.yml` 的表达式从 profile 目录解析 `dsh-file-edit-mode/package.json`，得到本目录的 `skills/`，其中 `doc-edit/SKILL.md` 存在。
-- 当前测试环境：macOS，DSH `0.3.0-rc.2`（Desktop profile）；xelatex/pdflatex/latexmk/bibtex、pdfinfo/qpdf/pdffonts/pdftotext 均可用。
+- 测试环境：macOS，DSH `0.3.0-rc.2`（Desktop profile）；xelatex/pdflatex/latexmk/bibtex、pdfinfo/qpdf/pdffonts/pdftotext 均可用。Windows 11（DSH `0.3.0-rc.4`，MiKTeX 提供 xelatex/pdflatex/latexmk/bibtex/pdfinfo/pdffonts/pdftotext，无 qpdf，内置 Python 3.12）上 29 个用例全部通过、0 跳过。
 
-未做的验证：没有在目标 Microsoft Office / WPS 中人工打开产物对比版式；没有用真实模型跑完整对话来确认 persona 始终被遵守、工具在对话中被正确调用；没有在 Windows/Linux 上安装测试；图标只做了 SVG 合法性检查，没有逐像素核对 UI 呈现。
+未做的验证：没有在目标 Microsoft Office / WPS 中人工打开产物对比版式；没有用真实模型跑完整对话来确认 persona 始终被遵守、工具在对话中被正确调用；没有在 Linux 上安装测试；图标只做了 SVG 合法性检查，没有逐像素核对 UI 呈现。
 
 ## 文件清单
 
