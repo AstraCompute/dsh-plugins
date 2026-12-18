@@ -1,0 +1,38 @@
+# dsh-file-tree bundle patch: registers the plugin row with its defaults.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+- insert:
+    - id: file-tree
+      name: 'dsh-file-tree'
+      config:
+        # One scan stops after this many entries (files + directories) and the
+        # view says so; raise it for very large projects, lower it on slow disks.
+        maxEntries: 20000
+        # Directory levels scanned below the project root.
+        maxDepth: 24
+        # Hidden entries (dot-prefixed) are always scanned and flagged; this is
+        # the view's initial "show hidden" state (the toolbar toggle overrides).
+        showHidden: false
+        # Honour .gitignore files found while scanning (a practical subset:
+        # names, directories, * ? and ** globs, negation by last match).
+        respectGitignore: true
+        # Always skipped, wherever they appear (dependency and build output).
+        exclude:
+          - node_modules
+          - .git
+          - dist
+          - build
+          - out
+          - .next
+          - .nuxt
+          - .svelte-kit
+          - .turbo
+          - .cache
+          - coverage
+          - __pycache__
+          - .venv
+          - venv
+          - target
+          - .pnpm-store
+        # A scan result is reused for this many seconds; the toolbar's refresh
+        # button and a remount always rescan.
+        cacheSeconds: 5
