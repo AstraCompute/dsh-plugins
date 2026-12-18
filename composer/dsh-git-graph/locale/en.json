@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Tree",
+    "description": "A Conversation View tab after Trajectory: a lane-style commit graph of branches and merges, with the working-tree status, branch chips, search and per-commit file stats."
+  }
+}

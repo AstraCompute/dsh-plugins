@@ -1,0 +1,17 @@
+# dsh-git-graph bundle patch: registers the plugin row with its defaults.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+- insert:
+    - id: git-graph
+      name: 'dsh-git-graph'
+      config:
+        # Commits fetched per page; "load more" raises this by the same step
+        # up to the hard cap (2000). Lane geometry is recomputed per page.
+        limit: 300
+        # Maximum lanes drawn side by side; a wider history shares lane 0
+        # instead of growing without bound.
+        maxLanes: 24
+        # Show every branch (--all) by default; a branch chip narrows to one.
+        all: true
+        # Each git invocation (log / status / show / diff-tree) is killed
+        # after this many milliseconds so a huge repository cannot hang the Host.
+        timeoutMs: 8000

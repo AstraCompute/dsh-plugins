@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Git Tree">
+  <rect width="64" height="64" rx="14" fill="#111827"/>
+  <!-- main lane -->
+  <path d="M20 12v40" fill="none" stroke="#4d8dff" stroke-width="3" stroke-linecap="round"/>
+  <!-- branch lane merging back -->
+  <path d="M42 14v14c0 6-4 8-10 10l-6 2" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round"/>
+  <path d="M42 28c0 6-4 8-10 10l-8 2" fill="none" stroke="#34d399" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+  <!-- nodes -->
+  <circle cx="20" cy="14" r="4" fill="#4d8dff"/>
+  <circle cx="20" cy="30" r="4" fill="#4d8dff"/>
+  <circle cx="20" cy="46" r="4" fill="#4d8dff"/>
+  <circle cx="42" cy="14" r="4" fill="#34d399"/>
+  <circle cx="42" cy="28" r="4" fill="#34d399"/>
+  <!-- HEAD marker -->
+  <path d="M12 8h10" fill="none" stroke="#f59e0b" stroke-width="3" stroke-linecap="round"/>
+</svg>
