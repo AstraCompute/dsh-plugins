@@ -51,6 +51,14 @@ github:AstraCompute/dsh-plugins#dsh-team-model
 - **`main`** 是唯一的编辑入口：全部插件按分类目录放在这里。
 - **每个插件一条同名分支**（`dsh-developer-mode`、`dsh-screenshot`、`dsh-team-model` …）：由 [`scripts/sync-plugin-branches.sh`](scripts/sync-plugin-branches.sh) 用 `git subtree split` 从 `main` 生成，历史里只含该插件、根目录就是插件本身，所以能用方式 B 安装。这些分支是派生产物，**不要直接在上面提交**；改动在 `main` 做完后运行脚本同步。
 
+## 仓库归属
+
+AstraCompute 组织内的 DSH 插件**只保留本合集这一个仓库**，不重复维护任何插件的独立仓库：安装、更新、Issue 一律以本仓库为准（地址见上文「安装」）。
+
+各插件曾有独立仓库（`developer-mode`、`dsh-screenshot`、`dsh-usage-meter`、`dsh-team-model`），它们不在组织内维护，仅保留在作者个人账号 `RichardDou0607` 下作历史存档，不再更新——请勿从旧地址安装或提 Issue。
+
+> `dsh-layout-guard`（布局守卫）与 `dsh-theme-admech`（主题皮肤）不属于本合集，同样只在个人账号维护。
+
 ## 开发与验证
 
 ```bash
