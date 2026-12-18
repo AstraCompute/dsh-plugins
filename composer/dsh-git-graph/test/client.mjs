@@ -46,7 +46,7 @@ test("client bundle materializes under the Host loader contract and exports its 
 	}
 	assert.equal(typeof mod.BUILD, "string");
 	assert.equal(mod.ROUTE, "/dsh-git-graph");
-	assert.deepEqual([...mod.inject], ["slots", "sessions", "uiConversation"]);
+	assert.deepEqual([...mod.inject], ["slots", "sessions", "uiConversation", "uiWorkspace"]);
 	assert.match(mod.BUILD, /^\d{4}-\d{2}-\d{2}\.\d+$/);
 	const host = fs.readFileSync(path.join(here, "..", "index.js"), "utf8");
 	assert.equal(host.match(/export const BUILD = "([^"]+)"/)[1], mod.BUILD, "index.js BUILD differs from client.js BUILD");
@@ -139,7 +139,14 @@ test("fillDraft writes the prompt through the Session input face, and degrades w
 	// Nothing to write to → the caller copies to the clipboard instead.
 	assert.deepEqual(mod.fillDraft({}, "s1", "x"), { ok: false, clipboard: false });
 	assert.deepEqual(mod.fillDraft({ sessions: { scope() { throw new Error("no scope"); } } }, "s1", "x"), { ok: false, clipboard: false });
-	for (const key of ["prompt.init", "prompt.firstCommit", "cta.init", "cta.hint", "cta.filled", "cta.clipboard", "cta.failed"]) {
+	// The new-session path goes through the Workspace navigation service, the
+	// same call the shipped New Session button makes, with the prompt appended.
+	const started = [];
+	assert.deepEqual(mod.startSessionWithDraft({ uiWorkspace: { startSession: (...args) => started.push(args) } }, "do it"), { ok: true });
+	assert.deepEqual(started, [[undefined, { prompt: "do it", whenDraftExists: "append" }]]);
+	assert.deepEqual(mod.startSessionWithDraft({}, "do it"), { ok: false }, "no workspace service → the caller copies to the clipboard");
+	assert.deepEqual(mod.startSessionWithDraft({ uiWorkspace: { startSession() { throw new Error("refused"); } } }, "do it"), { ok: false });
+	for (const key of ["prompt.init", "prompt.firstCommit", "cta.init", "cta.here", "cta.new", "cta.hint", "cta.filledHere", "cta.filledNew", "cta.clipboard"]) {
 		assert.equal(typeof mod.LOCALES.zh[key], "string", key);
 		assert.equal(typeof mod.LOCALES.en[key], "string", key);
 	}
@@ -175,6 +182,7 @@ test("apply registers one conversation.view tab at order 30 and never throws", (
 		assert.equal(registrations[0].opts.order, 30);
 		assert.equal(typeof registrations[0].opts.inject, "function", "the entry binds the composer face per Session");
 		assert.equal(typeof registrations[0].opts.inject("s9").fillDraft, "function");
+		assert.equal(typeof registrations[0].opts.inject("s9").startSession, "function");
 		assert.equal(registrations[0].opts.label(), "Git 树");
 		assert.equal(registrations[0].Component, mod.GitGraphView);
 		mod.apply(ctx);
