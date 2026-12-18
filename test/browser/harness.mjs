@@ -15,6 +15,7 @@
  * Query: ?w= / ?h= (box size, default 900×640)  ?composer=<px>  ?q=<text>
  *        ?branch=<ref>  ?norepo=1  ?empty=1 (repository without commits)
  *        ?nofill=clipboard|fail  the composer face refuses (clipboard fallback / neither)
+ *        ?nostart=1  the new-session face refuses too
  *        ?race=<n>  ?err=<CODE>  ?lang=en|zh
  * Env:   DSH_GG_REPO=<path>  use a real repository instead of the fixture
  *        DSH_ASAR=<path>      override the app bundle
@@ -230,7 +231,13 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
     const nofill = params.get("nofill");
     if (nofill) Object.defineProperty(navigator, "clipboard", { value: nofill === "clipboard" ? { writeText: async (t) => { (__harness.clipboard ??= []).push(t); } } : undefined, configurable: true });
     __harness.drafts = [];
-    ReactDOMClient.createRoot(document.getElementById("view")).render(h(view.Component, { sessionId: "harness-session", fillDraft: (text) => { if (nofill) return { ok: false }; __harness.drafts.push(text); return { ok: true }; } }));
+    __harness.newSessions = [];
+    const startRefuses = params.get("nostart") === "1";
+    ReactDOMClient.createRoot(document.getElementById("view")).render(h(view.Component, {
+      sessionId: "harness-session",
+      fillDraft: (text) => { if (nofill) return { ok: false }; __harness.drafts.push(text); return { ok: true }; },
+      startSession: (text) => { if (startRefuses) return { ok: false }; __harness.newSessions.push(text); return { ok: true }; },
+    }));
     const clickWhen = async (sel, text) => {
       const t0 = performance.now();
       while (true) {

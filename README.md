@@ -12,8 +12,8 @@ A Conversation View tab after 轨迹: a gitk-style SVG commit graph with branch 
 - **搜索**：按提交信息 / 作者 / 哈希前缀即时高亮；其余行变暗但保留，泳道不断线；首个命中自动滚入视野。
 - **提交详情**：点行展开底部抽屉——完整哈希（可复制）、作者、作者/提交时间、引用、父提交（可点击跳转）、改动文件列表（`+新增 −删除`、比例条、二进制标记），合并提交按第一个父提交比较。
 - **加载更多**：默认 300 条，滚到底部自动追加，上限 2000。
-- **当前目录不是仓库**时，列出子目录里发现的仓库供选择（有界广度优先，跳过 node_modules 等），选中的仓库会显示「改用当前目录」；同时提供「建立 Git 仓库」按钮——点击把一段初始化仓库的提示词填进输入框并聚焦（**不会自动发送**），发送后让 Agent 执行 `git init` 等步骤，回到本页签会自动刷新。
-- **仓库还没有提交**时同样提供「完成首次提交」按钮（填入首次提交的提示词）。输入框不可写时退回到复制提示词到剪贴板。
+- **当前目录不是仓库**时，列出子目录里发现的仓库供选择（有界广度优先，跳过 node_modules 等），选中的仓库会显示「改用当前目录」；同时提供「建立 Git 仓库」的两种发送方式——「填入本会话」把一段初始化仓库的提示词放进当前输入框并聚焦，「新建会话并填入」打开（必要时新建）工作区的空白会话并把提示词作为草稿预填；两种都**不会自动发送**，发送后让 Agent 执行 `git init` 等步骤，回到本页签会自动刷新。
+- **仓库还没有提交**时同样提供「完成首次提交」的两种发送方式。输入框不可写时退回到复制提示词到剪贴板。
 
 ## 安装
 
@@ -26,7 +26,7 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-git-graph
 ## 工作方式
 
 - **Host**（`index.js`）：注册精确路由 `POST /dsh-git-graph`（同源、JSON）。所有 git 调用都走 `execFile("git", args)`——没有 shell、没有网络、只读命令（`rev-parse` / `status` / `for-each-ref` / `log` / `show`），每次调用有超时和缓冲上限；分支名必须出现在 `for-each-ref` 的结果里，哈希必须匹配 `^[0-9a-f]{7,40}$`，`repo` 只能是会话目录下的相对路径。`lib/graph.js` 是纯函数：解析 git 输出、`assignLanes` 分配泳道。
-- **Client**（`client.js`）：在 `conversation.view` 列表 slot 注册 `order: 30` 的页签；每行一个小 SVG，窗口化渲染；几何函数 `graphPaths` 以纯函数导出供单测。「填入输入框」走会话作用域的输入框服务（`ctx.sessions.scope(id)` → `conversation.input.for(ctx).setDraft()` + `focus()`，与 queue-plus 的 `notify` 同一路径），只改草稿不发送。
+- **Client**（`client.js`）：在 `conversation.view` 列表 slot 注册 `order: 30` 的页签；每行一个小 SVG，窗口化渲染；几何函数 `graphPaths` 以纯函数导出供单测。「填入本会话」走会话作用域的输入框服务（`ctx.sessions.scope(id)` → `conversation.input.for(ctx).setDraft()` + `focus()`，与 queue-plus 的 `notify` 同一路径）；「新建会话并填入」走 `ctx.uiWorkspace.startSession(undefined, { prompt, whenDraftExists: 'append' })`，与 DSH 自带「新建会话」按钮同一条路。两者都只改草稿不发送。
 
 ## 配置（插件行 config）
 
@@ -54,7 +54,7 @@ layout_audit  "<url>"           # 溢出 / 裁剪 / 对比度（用内容放得�
 layout_assert "<url>"           # 泳道几何、筹码、抽屉、搜索、非仓库态、启动期 405 重试、滚动裁剪
 ```
 
-`?branch=feature/graph` 预选分支，`?q=lanes` 预填搜索，`?norepo=1` 看仓库选择器与「建立 Git 仓库」，`?empty=1` 看空仓库，`?nofill=clipboard|fail` 模拟输入框不可写，`?err=GIT_TIMEOUT` 看错误态，`?w=520&h=480` 看窄栏。`DSH_GG_REPO=<path>` 可改用真实仓库生成 mock。
+`?branch=feature/graph` 预选分支，`?q=lanes` 预填搜索，`?norepo=1` 看仓库选择器与「建立 Git 仓库」，`?empty=1` 看空仓库，`?nofill=clipboard|fail` 模拟输入框不可写，`?nostart=1` 模拟无法新建会话，`?err=GIT_TIMEOUT` 看错误态，`?w=520&h=480` 看窄栏。`DSH_GG_REPO=<path>` 可改用真实仓库生成 mock。
 
 > 说明：`layout_audit` 的 overlap 规则按几何矩形判定，不感知滚动容器裁剪，所以窗口化列表在滚动区之外的行会被标记；请用内容完整放得下的高度做全量审计，并在常规高度用 `layout_assert` 验证裁剪（仓库内已有现成断言）。
 
