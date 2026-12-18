@@ -51,6 +51,26 @@
 - 插件没有导出配置 schema：`tokenRef`、`apiBase` 等在 `cordis.patch.yml` 里修改（与 gold-oracle 一样保持零依赖启动）。
 - 离开 GitHub 面板再回来时，筛选与详情视图会回到初始的列表状态（主面板按需挂载）。
 
+## 排障：「无法连接 GitHub API：fetch failed」
+
+`fetch failed` 是 Node 内置 fetch 的笼统错误，**不是令牌问题**（令牌无效会是 401）。它只说明 TCP/TLS 层没建立起来。在 Windows 上最常见的来源是**加速器 / 企业网关做 TLS 拦截**：Watt Toolkit（Steam++）、Clash 的 MITM 模式、公司代理会用 hosts 把 GitHub 域名指到 `127.0.0.1`，再用自己的根证书签发 `api.github.com` 的证书。这个根证书装在 **Windows 证书 store** 里，浏览器和 PowerShell 都信，但 **Node 默认只信自带的 Mozilla CA 列表**，于是报 `UNABLE_TO_VERIFY_LEAF_SIGNATURE`。同一个 host 里的 `web_fetch`、插件管理器的 GitHub 下载会一起失败。
+
+诊断（PowerShell）：
+
+```powershell
+Select-String "$env:SystemRoot\System32\drivers\etc\hosts" -Pattern 'github'   # 有条目 = 被加速器劫持
+node -e "fetch('https://api.github.com/').then(r=>console.log(r.status)).catch(e=>console.log(e.cause?.code))"
+# 打印 UNABLE_TO_VERIFY_LEAF_SIGNATURE 即证书问题
+```
+
+修复：把拦截者的根证书导出成 PEM，用 `NODE_EXTRA_CA_CERTS` 告诉 Node 信任它（用户级环境变量，重启 DeepSeek Harness 后 Electron → host 原样继承）。Watt Toolkit 的情况一条命令即可：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.dsh\export-steamtools-ca.ps1"
+```
+
+然后完全退出并重新启动 DeepSeek Harness。Watt Toolkit 更新证书后重跑同一命令。另一条路是用户级 `NODE_OPTIONS=--use-system-ca`（Node ≥ 22.15，随 store 自动轮换），但它对机器上所有 Node 进程生效，旧版 Node 的子进程会因此起不来，一般不推荐。
+
 ## 开发
 
 ```
