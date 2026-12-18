@@ -705,9 +705,12 @@ button.dum-pill{cursor:pointer}
 		/** Middle-ellipsize a path so its last two segments stay readable. */
 		function fmtPath(cwd) {
 			if (typeof cwd !== "string" || cwd === "") return "—";
-			const parts = cwd.split("/").filter(Boolean);
+			// Windows project paths arrive with backslashes; keep the same last-two-segments
+			// ellipsis with the separator the path actually uses.
+			const sep = cwd.includes("\\") ? "\\" : "/";
+			const parts = cwd.split(sep === "\\" ? /\\+/ : /\/+/).filter(Boolean);
 			if (parts.length <= 3 || cwd.length <= 34) return cwd;
-			return "…" + "/" + parts.slice(-2).join("/") + "  (" + parts[0] + "/…)";
+			return "…" + sep + parts.slice(-2).join(sep) + "  (" + parts[0] + sep + "…)";
 		}
 
 		function severityOf(percentage) {
