@@ -234,7 +234,7 @@ export function createGraphService(cfg, resolveCwd, run, io = fs.promises) {
 		const cwd = resolveCwd(input.sessionId);
 		if (typeof cwd !== "string" || cwd === "") throw new GraphError("NO_PROJECT", "当前会话没有项目目录", 409);
 		const r = await repo(cwd, input.repo);
-		const refText = await run(["for-each-ref", "--format=%(refname:short)%1f%(objectname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(upstream:track)", "refs/heads", "refs/remotes"], r.dir, cfg.timeoutMs);
+		const refText = await run(["for-each-ref", "--format=%(refname)%1f%(objectname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(upstream:track)", "refs/heads", "refs/remotes"], r.dir, cfg.timeoutMs);
 		const refs = parseRefs(refText);
 		const names = new Set(refs.map((ref) => ref.name));
 		let ref = input.ref;

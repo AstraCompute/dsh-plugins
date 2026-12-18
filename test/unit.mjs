@@ -69,8 +69,8 @@ test("parseNumstat and parseStatus", () => {
 	assert.equal(detached.detached, true);
 	assert.equal(detached.branch, "HEAD");
 	assert.deepEqual(parseStatus("").total, 0);
-	const refs = parseRefs(["main" + FIELD + "abc1234" + FIELD + "*" + FIELD + "origin/main" + FIELD + "[ahead 1]", "dev" + FIELD + "def5678" + FIELD + " " + FIELD + FIELD].join("\n"));
-	assert.deepEqual(refs, [{ name: "main", short: "abc1234", head: true, upstream: "origin/main", track: "[ahead 1]" }, { name: "dev", short: "def5678", head: false, upstream: null, track: null }]);
+	const refs = parseRefs(["refs/heads/main" + FIELD + "abc1234" + FIELD + "*" + FIELD + "origin/main" + FIELD + "[ahead 1]", "refs/heads/dev" + FIELD + "def5678" + FIELD + " " + FIELD + FIELD, "refs/remotes/origin/HEAD" + FIELD + "abc1234" + FIELD + " " + FIELD + FIELD, "origin/feature" + FIELD + "ffff123" + FIELD + " " + FIELD + FIELD].join("\n"));
+	assert.deepEqual(refs, [{ name: "main", short: "abc1234", head: true, upstream: "origin/main", track: "[ahead 1]" }, { name: "dev", short: "def5678", head: false, upstream: null, track: null }, { name: "origin/feature", short: "ffff123", head: false, upstream: null, track: null }], "symbolic origin/HEAD is dropped; names are shortened from full refnames");
 });
 
 test("assignLanes: linear history stays on lane 0; a branch and merge fan out and fold back", () => {
@@ -202,7 +202,7 @@ test("graph action: --all by default, ref validation, more detection, status and
 	const logAll = commitLine("a".repeat(40), "b".repeat(40), "tip", "HEAD -> main, origin/main") + "\n" + commitLine("b".repeat(40), "", "root") + "\n";
 	const { run, calls } = scriptedGit({
 		"rev-parse": () => "/repo\n",
-		"for-each-ref": () => ["main" + F + "aaaaaaa" + F + "*" + F + "origin/main" + F + "[ahead 1]", "origin/main" + F + "aaaaaaa" + F + " " + F + F, "dev" + F + "bbbbbbb" + F + " " + F + F].join("\n") + "\n",
+		"for-each-ref": () => ["refs/heads/main" + F + "aaaaaaa" + F + "*" + F + "origin/main" + F + "[ahead 1]", "refs/remotes/origin/main" + F + "aaaaaaa" + F + " " + F + F, "refs/remotes/origin/HEAD" + F + "aaaaaaa" + F + " " + F + F, "refs/heads/dev" + F + "bbbbbbb" + F + " " + F + F].join("\n") + "\n",
 		log: (args) => { if (args.at(-1) !== "--all") return logAll; assert.ok(args.includes("--all"), "the default page asks for --all"); return logAll; },
 		status: () => "## main...origin/main [ahead 1]\n M x.js\n?? y\n",
 	});
