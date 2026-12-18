@@ -25,7 +25,8 @@
   ],
   "scripts": {
     "test": "node --test test/client.mjs test/host.mjs",
-    "test:coldstart": "sh test/coldstart.sh"
+    "test:coldstart": "sh test/coldstart.sh",
+    "test:coldstart:ps": "powershell -NoProfile -ExecutionPolicy Bypass -File test/coldstart.ps1"
   },
   "repository": {
     "type": "git",
