@@ -50,7 +50,7 @@ test("client bundle materializes under the Host loader contract and exports its 
 	assert.match(mod.BUILD, /^\d{4}-\d{2}-\d{2}\.\d+$/);
 	const host = fs.readFileSync(path.join(here, "..", "index.js"), "utf8");
 	assert.equal(host.match(/export const BUILD = "([^"]+)"/)[1], mod.BUILD, "index.js BUILD differs from client.js BUILD");
-	assert.deepEqual(mod.CONSTS, { ROW_H: 48, LANE_W: 14, LIMIT_STEP: 300, LIMIT_MAX: 2000, ALL: "__all__" });
+	assert.deepEqual(mod.CONSTS, { ROW_H: 48, LANE_W: 22, LIMIT_STEP: 300, LIMIT_MAX: 2000, ALL: "__all__" });
 });
 
 test("zh and en dictionaries cover the same keys and the tab label follows the locale", () => {
@@ -80,22 +80,22 @@ test("fmtRelative and fmtDateTime", () => {
 
 test("graph geometry: straight, folding and fan-out edges stay inside the row and meet the node", () => {
 	const mod = materialize();
-	assert.equal(mod.graphWidth(1), 34);
-	assert.equal(mod.graphWidth(3), 62);
+	assert.equal(mod.graphWidth(1), 50);
+	assert.equal(mod.graphWidth(3), 94);
 	assert.equal(mod.laneColor(0), "#4d8dff");
 	assert.equal(mod.laneColor(12), "#4d8dff", "the palette wraps");
 	assert.equal(mod.laneColor(-1), "#e879f9", "negative lanes stay in the palette");
-	const x = (lane) => 10 + lane * 14 + 7;
+	const x = (lane) => 14 + lane * 22 + 11;
 	// Merge row: lane 0 fans out to lane 1 below.
 	const merge = mod.graphPaths({ lane: 0, pass: [], inEdges: [], outEdges: [{ from: 0, to: 0 }, { from: 0, to: 1 }] });
 	assert.equal(merge.pass.length, 0);
-	assert.equal(merge.outEdges[0].d, "M17 24V48");
-	assert.equal(merge.outEdges[1].d, `M17 24C17 31 ${x(1)} 41 ${x(1)} 48`);
+	assert.equal(merge.outEdges[0].d, "M25 24V48");
+	assert.equal(merge.outEdges[1].d, `M25 24C25 35 ${x(1)} 37 ${x(1)} 48`, "the fan-out bend is half the lane spacing (11px)");
 	// Fold row: lane 1 ends at the node on lane 0, lane 2 passes through.
 	const fold = mod.graphPaths({ lane: 0, pass: [1, 2], inEdges: [{ from: 1, to: 0 }], outEdges: [{ from: 0, to: 0 }] });
 	assert.equal(fold.pass.length, 1);
-	assert.equal(fold.pass[0].d, "M45 0V48");
-	assert.equal(fold.inEdges[0].d, "M31 0V17Q31 24 24 24H17", "the fold bends by half the distance (7px) into the node");
+	assert.equal(fold.pass[0].d, "M69 0V48");
+	assert.equal(fold.inEdges[0].d, "M47 0V13Q47 24 36 24H25", "the fold bends by half the lane spacing (11px) into the node");
 	assert.equal(fold.outEdges[0].lane, 0);
 	// Every path's numbers lie within the row box for a wide row.
 	const wide = mod.graphPaths({ lane: 5, pass: [0, 2, 7, 9], inEdges: [{ from: 2, to: 5 }], outEdges: [{ from: 5, to: 5 }, { from: 5, to: 8 }] });

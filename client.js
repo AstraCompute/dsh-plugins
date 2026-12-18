@@ -34,8 +34,13 @@ window.__ModuleLoader__.load({
 		const NS = "git-graph";
 		const ROUTE = "/dsh-git-graph";
 		const ROW_H = 48;
-		const LANE_W = 14;
-		const PAD_X = 10;
+		// Lane geometry: 22px between lanes with 11px nodes and bends that scale
+		// with the spacing, so three lanes read as three lanes instead of a braid.
+		const LANE_W = 22;
+		const PAD_X = 14;
+		const NODE_R = 5.5;
+		const RING_R = 9;
+		const bendOf = (dx) => Math.min(LANE_W * 0.75, Math.abs(dx) / 2);
 		const OVERSCAN = 3;
 		const LIMIT_STEP = 300;
 		const LIMIT_MAX = 2000;
@@ -81,7 +86,7 @@ window.__ModuleLoader__.load({
 		.dgg-main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:var(--dgg-clearance)}
 		.dgg-body{flex:1;min-height:0;display:flex;flex-direction:column}
 		.dgg-scroll{flex:1;min-height:0;overflow:auto;position:relative;--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,#555);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,#666)}
-		.dgg-row{display:flex;align-items:center;height:48px;padding:0 8px 0 0;gap:0;white-space:nowrap;cursor:default;color:inherit;font:inherit}
+		.dgg-row{display:flex;align-items:center;height:48px;padding:0 8px 0 0;gap:12px;white-space:nowrap;cursor:default;color:inherit;font:inherit}
 		.dgg-row:hover{background:var(--dgg-hover)}
 		.dgg-row[data-selected=true]{background:color-mix(in srgb,var(--dgg-accent) 16%,transparent)}
 		.dgg-row[data-dim=true]{opacity:.4}
@@ -355,7 +360,7 @@ window.__ModuleLoader__.load({
 				const x = xOf(lane);
 				if (folding.has(lane)) {
 					const dir = Math.sign(nodeX - x) || 1;
-					const bend = Math.min(8, Math.abs(nodeX - x) / 2);
+					const bend = bendOf(nodeX - x);
 					inEdges.push({ lane, d: `M${r1(x)} 0V${r1(mid - bend)}Q${r1(x)} ${r1(mid)} ${r1(x + dir * bend)} ${r1(mid)}H${r1(nodeX)}` });
 				} else {
 					pass.push({ lane, d: `M${r1(x)} 0V${ROW_H}` });
@@ -368,7 +373,7 @@ window.__ModuleLoader__.load({
 					continue;
 				}
 				const tx = xOf(edge.to);
-				const bend = Math.min(10, Math.abs(tx - nodeX) / 2);
+				const bend = bendOf(tx - nodeX);
 				outEdges.push({ lane: edge.to, d: `M${r1(nodeX)} ${r1(mid)}C${r1(nodeX)} ${r1(mid + bend)} ${r1(tx)} ${r1(ROW_H - bend)} ${r1(tx)} ${ROW_H}` });
 			}
 			return { pass, inEdges, outEdges };
@@ -603,8 +608,8 @@ window.__ModuleLoader__.load({
 				...paths.pass.map((p) => line(laneColor(p.lane), p.d, "p" + p.lane)),
 				...paths.inEdges.map((p) => line(laneColor(p.lane), p.d, "i" + p.lane)),
 				...paths.outEdges.map((p) => line(laneColor(p.lane), p.d, "o" + p.lane)),
-				selected ? h("circle", { key: "ring", cx: xOf(row.lane), cy: ROW_H / 2, r: 7.5, fill: "none", stroke: laneColor(row.lane), "stroke-width": 1, opacity: 0.6 }) : null,
-				h("circle", { key: "n", cx: xOf(row.lane), cy: ROW_H / 2, r: 4.5, fill: laneColor(row.lane), stroke: "var(--dsw-alias-bg-layer-1,#1b1b1d)", "stroke-width": 2 }));
+				selected ? h("circle", { key: "ring", cx: xOf(row.lane), cy: ROW_H / 2, r: RING_R, fill: "none", stroke: laneColor(row.lane), "stroke-width": 1.5, opacity: 0.7 }) : null,
+				h("circle", { key: "n", cx: xOf(row.lane), cy: ROW_H / 2, r: NODE_R, fill: laneColor(row.lane), stroke: "var(--dsw-alias-bg-layer-1,#1b1b1d)", "stroke-width": 2 }));
 		}
 
 		function CommitRow({ commit, lanes, selected, query, dim, onSelect }) {
