@@ -1,0 +1,51 @@
+{
+  "name": "dsh-file-tree",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "「文件树」会话视图页签（排在「轨迹」之后）：图形化查看当前项目的文件(夹)结构——带占比条的折叠目录树与可钻取的矩形图（面积 = 大小），支持搜索、隐藏文件、排序。A Conversation View tab after Trajectory: a size-bar directory tree plus a drill-down treemap of the Session's project.",
+  "license": "MIT",
+  "engines": {
+    "dsh": "^0.3.0-rc.2"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale",
+    "icon.svg",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/unit.mjs test/client.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AstraCompute/dsh-plugins.git",
+    "directory": "composer/dsh-file-tree"
+  },
+  "homepage": "https://github.com/AstraCompute/dsh-plugins/tree/main/composer/dsh-file-tree#readme",
+  "bugs": {
+    "url": "https://github.com/AstraCompute/dsh-plugins/issues"
+  }
+}
