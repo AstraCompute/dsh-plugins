@@ -127,12 +127,28 @@ window.__ModuleLoader__.load({
 		.dgg-fileBar i[data-side=del]{right:0;background:var(--dgg-bad)}
 		.dgg-filesHead{display:flex;align-items:center;gap:8px;padding:2px 0 4px;font-size:11px;color:var(--dgg-muted);font-variant-numeric:tabular-nums}
 		.dgg-filesHead b{font-weight:500;color:var(--dsw-alias-label-secondary,#c9c9c9)}
-		.dgg-state{padding:40px 16px;text-align:center;color:var(--dgg-muted);font-size:12px;line-height:18px}
+		.dgg-state{margin:auto;padding:40px 16px;text-align:center;color:var(--dgg-muted);font-size:12px;line-height:18px;width:100%;box-sizing:border-box}
 		.dgg-stateTitle{color:var(--dsw-alias-label-secondary,#c9c9c9);font-size:13px;margin-bottom:4px}
-		.dgg-state .dgg-btn{margin-top:10px;border-color:var(--dgg-line)}
-		.dgg-picks{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:10px}
-		.dgg-pick{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:.5px solid var(--dgg-line);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#c9c9c9);font:inherit;font-size:12px;cursor:pointer}
+		.dgg-stateHint{max-width:520px;margin:0 auto 4px;color:var(--dgg-muted);font-size:12px;line-height:18px}
+		.dgg-ctaWrap{display:flex;flex-direction:column;align-items:center}
+		.dgg-state .dgg-btn{border-color:var(--dgg-line)}
+		.dgg-state .dgg-actions .dgg-btn{margin-top:0}
+		/* Every icon except the lane graph (which carries its own size) is 14px. */
+		.dgg-root svg:not(.dgg-graph){width:14px;height:14px;flex:none}
+		.dgg-picks{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:min(520px,100%);max-height:280px;overflow:auto;margin:12px auto 0;text-align:left;--dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2,#555);--dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2,#666)}
+		.dgg-pick{display:flex;align-items:center;gap:8px;min-width:0;height:32px;padding:0 10px;border:.5px solid var(--dgg-line);border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#c9c9c9);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer;flex:none}
 		.dgg-pick:hover{background:var(--dgg-hover);color:var(--dsw-alias-label-primary,#ececec)}
+		.dgg-pickName{flex:none;font-weight:500;color:var(--dsw-alias-label-primary,#ececec)}
+		.dgg-pickPath{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--dgg-muted);margin-left:auto;padding-left:8px}
+		/* 78% accent + black keeps white text at 4.9:1 (the raw accent is 3.2:1). */
+		.dgg-cta{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border:.5px solid transparent;border-radius:var(--dsw-radius-sm,6px);background:color-mix(in srgb,var(--dgg-accent) 78%,#000);color:#fff;font:inherit;font-size:12px;font-weight:500;white-space:nowrap;cursor:pointer;margin-top:12px}
+		.dgg-cta:hover:not(:disabled){filter:brightness(1.1)}
+		.dgg-cta:disabled{opacity:.5;cursor:default}
+		.dgg-cta:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dgg-accent));outline-offset:2px}
+		.dgg-ctaHint{display:block;margin-top:6px;color:var(--dgg-muted);font-size:11px;line-height:16px}
+		.dgg-note{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:4px 10px;border-radius:var(--dsw-radius-sm,6px);background:color-mix(in srgb,var(--dgg-ok) 18%,transparent);color:var(--dsw-alias-label-secondary,#c9c9c9);font-size:12px}
+		.dgg-note[data-tone=warn]{background:color-mix(in srgb,var(--dgg-warn) 20%,transparent)}
+		.dgg-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px}
 		@container (max-width:560px){.dgg-repoInside{display:none}.dgg-refs{max-width:35%}.dgg-file{grid-template-columns:minmax(0,1fr) 40px 40px}.dgg-fileBar{display:none}}
 		`.replaceAll(/^\t\t/gm, "");
 
@@ -189,9 +205,19 @@ window.__ModuleLoader__.load({
 			"state.emptyRepo": "仓库还没有提交",
 			"state.noMatch": "没有匹配「{query}」的提交",
 			"state.notRepo": "当前目录不是 Git 仓库",
-			"state.notRepoHint": "选择下面的一个仓库查看，或者换一个以仓库为根目录的会话。",
+			"state.notRepoHint": "选择下面的一个仓库查看，或者让 Agent 在当前目录建立一个。",
 			"state.discovering": "正在查找子目录中的仓库…",
-			"state.noneFound": "没有在子目录里找到仓库",
+			"state.noneFound": "没有在子目录里找到仓库；可以让 Agent 在当前目录建立一个。",
+			"state.found": "发现的仓库",
+			"cta.init": "建立 Git 仓库",
+			"cta.firstCommit": "完成首次提交",
+			"cta.hint": "点击后提示词会填入输入框（不会自动发送）；发送让 Agent 执行，完成后回到这里会自动刷新。",
+			"cta.filled": "提示词已填入输入框，发送即可。",
+			"cta.filledRefresh": "我已发送，刷新看看",
+			"cta.clipboard": "写不进输入框，提示词已复制到剪贴板，粘贴到输入框即可。",
+			"cta.failed": "写不进输入框，也复制失败；请手动输入。",
+			"prompt.init": "请把当前项目目录初始化为 Git 仓库：执行 git init（默认分支 main），创建合适的 .gitignore（至少包含 node_modules/、.DS_Store、*.log），把现有文件加入版本控制并完成一次初始提交，提交信息为「chore: initial commit」。完成后用 git status 和 git log --oneline 确认结果并告诉我。",
+			"prompt.firstCommit": "当前仓库已经初始化但还没有任何提交：请用 git status 查看状态，创建合适的 .gitignore（至少包含 node_modules/、.DS_Store、*.log），把现有文件加入版本控制并完成首次提交，提交信息为「chore: initial commit」。完成后用 git log --oneline 确认并告诉我。",
 			"state.retry": "重试",
 			"state.crash": "Git 树视图出错了：{message}",
 			"error.NO_PROJECT": "当前会话没有项目目录。",
@@ -239,9 +265,19 @@ window.__ModuleLoader__.load({
 			"state.emptyRepo": "No commits yet",
 			"state.noMatch": "No commits match “{query}”",
 			"state.notRepo": "This folder is not a Git repository",
-			"state.notRepoHint": "Pick one of the repositories below, or open a Session rooted at a repository.",
+			"state.notRepoHint": "Pick one of the repositories below, or have the Agent create one in this folder.",
 			"state.discovering": "Looking for repositories in subfolders…",
-			"state.noneFound": "No repositories found in subfolders",
+			"state.noneFound": "No repositories found in subfolders; the Agent can create one here.",
+			"state.found": "Repositories found",
+			"cta.init": "Create a Git repository",
+			"cta.firstCommit": "Make the first commit",
+			"cta.hint": "Clicking fills the prompt into the composer (nothing is sent); send it to have the Agent run it, then come back — this view refreshes itself.",
+			"cta.filled": "Prompt filled into the composer — send it when ready.",
+			"cta.filledRefresh": "Sent — refresh",
+			"cta.clipboard": "The composer could not be edited; the prompt was copied to the clipboard instead.",
+			"cta.failed": "The composer could not be edited and copying failed; please type the request yourself.",
+			"prompt.init": "Please turn the current project directory into a Git repository: run git init (default branch main), create a sensible .gitignore (at least node_modules/, .DS_Store and *.log), add the existing files and make an initial commit titled \"chore: initial commit\". Confirm with git status and git log --oneline and tell me the result.",
+			"prompt.firstCommit": "This repository is initialized but has no commits yet: check git status, create a sensible .gitignore (at least node_modules/, .DS_Store and *.log), add the existing files and make the first commit titled \"chore: initial commit\". Confirm with git log --oneline and tell me.",
 			"state.retry": "Retry",
 			"state.crash": "The Git tree view crashed: {message}",
 			"error.NO_PROJECT": "This session has no project directory.",
@@ -550,8 +586,8 @@ window.__ModuleLoader__.load({
 		/* components                                                        */
 		/* ---------------------------------------------------------------- */
 
-		function StateCard({ title, children, action }) {
-			return h("div", { className: "dgg-state", role: "status", "data-dgg-state": "" }, h("div", { className: "dgg-stateTitle" }, title), children, action ?? null);
+		function StateCard({ title, hint, children, action }) {
+			return h("div", { className: "dgg-state", role: "status", "data-dgg-state": "" }, h("div", { className: "dgg-stateTitle" }, title), hint ? h("div", { className: "dgg-stateHint" }, hint) : null, children, action ?? null);
 		}
 
 		function StatusStrip({ status, headShort }) {
@@ -729,9 +765,61 @@ window.__ModuleLoader__.load({
 				: h("div", { className: "dgg-files" }, h("div", { className: "dgg-filePath" }, detail.error ? errorText(detail.error) : tr("state.loading"))));
 		}
 
+		/** Left-aligned, non-wrapping list of the repositories found below the Session directory. */
 		function RepoChooser({ repos, onPick }) {
-			return h(StateCard, { title: tr("state.notRepoHint") },
-				h("div", { className: "dgg-picks" }, ...repos.map((r) => h("button", { key: r.rel, type: "button", className: "dgg-pick", onClick: () => onPick(r.rel), "data-dgg-pick": r.rel }, h(IconBranch), r.rel))));
+			return h("div", { className: "dgg-picks", role: "list", "aria-label": tr("state.found"), "data-dgg-picks": repos.length },
+				...repos.map((r) => h("button", { key: r.rel, type: "button", className: "dgg-pick", role: "listitem", onClick: () => onPick(r.rel), "data-dgg-pick": r.rel, title: r.rel },
+					h(IconBranch),
+					h("span", { className: "dgg-pickName" }, r.name),
+					r.rel !== r.name ? h("span", { className: "dgg-pickPath" }, r.rel) : null)));
+		}
+
+		/**
+		 * Put a prompt into the Session's composer without sending it. Goes
+		 * through the conversation input face (`setDraft` + `focus`); when that
+		 * face is unavailable the prompt is copied to the clipboard instead.
+		 * @returns `{ ok }` or `{ ok: false, clipboard }` for the note under the button.
+		 */
+		function fillDraft(ctx, sessionId, text) {
+			try {
+				const actx = ctx.sessions?.scope?.(sessionId);
+				const conversation = actx?.get?.("conversation") ?? ctx.uiConversation;
+				const input = conversation?.input?.for?.(actx ?? ctx);
+				if (input === undefined || input === null || typeof input.setDraft !== "function") return { ok: false, clipboard: false };
+				input.setDraft(text);
+				try {
+					input.focus?.();
+				} catch {
+					// Focusing is a nicety; the draft is already in place.
+				}
+				return { ok: true };
+			} catch (error) {
+				console.warn("[git-graph] composer draft failed:", error instanceof Error ? error.message : error);
+				return { ok: false, clipboard: false };
+			}
+		}
+
+		/** The "let the Agent do it" button: fills the composer and reports what happened. */
+		function PromptCta({ label, prompt, fillDraft, onDone }) {
+			const [note, setNote] = useState(null);
+			const click = async () => {
+				let result = { ok: false, clipboard: false };
+				if (typeof fillDraft === "function") result = fillDraft(prompt) ?? result;
+				if (!result.ok) {
+					try {
+						await navigator.clipboard.writeText(prompt);
+						result = { ok: false, clipboard: true };
+					} catch {
+						result = { ok: false, clipboard: false };
+					}
+				}
+				setNote(result.ok ? "filled" : result.clipboard ? "clipboard" : "failed");
+				onDone?.(result, prompt);
+			};
+			return h("div", { className: "dgg-ctaWrap", "data-dgg-cta": "" },
+				h("button", { type: "button", className: "dgg-cta", onClick: click, title: prompt, "data-dgg-cta-button": label }, h(IconBranch), label),
+				h("span", { className: "dgg-ctaHint" }, tr("cta.hint")),
+				note !== null ? h("span", { className: "dgg-note", "data-tone": note === "filled" ? "ok" : "warn", "data-dgg-note": note, role: "status" }, tr("cta." + note)) : null);
 		}
 
 		/* ---------------------------------------------------------------- */
@@ -778,17 +866,21 @@ window.__ModuleLoader__.load({
 			if (value === null) {
 				if (loading) return root([h(StateCard, { key: "s", title: tr("state.loading") })]);
 				const repos = error?.details?.repos;
+				const prompts = error?.details?.prompts ?? {};
 				const actions = [
 					h("button", { key: "r", type: "button", className: "dgg-btn", onClick: refresh }, tr("state.retry")),
 					repo !== "" ? h("button", { key: "c", type: "button", className: "dgg-btn", onClick: () => update({ repo: "" }) }, tr("toolbar.clearRepo")) : null,
 				];
 				if (error?.code === "NOT_A_REPO") {
-					return root([h(StateCard, { key: "s", title: tr("state.notRepo") },
+					// Not a repository: offer the repositories found below (if
+					// any) and, always, the prompt that has the Agent create one.
+					return root([h(StateCard, { key: "s", title: tr("state.notRepo"), hint: tr("state.notRepoHint") },
 						repos === undefined ? tr("state.discovering") : h(RepoChooser, { repos, onPick: (rel) => update({ repo: rel }) }),
-						repos !== undefined && repos.length === 0 ? tr("state.noneFound") : null,
-						h("div", null, ...actions))]);
+						repos !== undefined && repos.length === 0 ? h("div", { className: "dgg-ctaHint", style: { marginTop: 8 } }, tr("state.noneFound")) : null,
+						h(PromptCta, { label: tr("cta.init"), prompt: prompts.init ?? tr("prompt.init"), fillDraft: props.fillDraft }),
+						h("div", { className: "dgg-actions" }, ...actions))]);
 				}
-				return root([h(StateCard, { key: "s", title: errorText(error), action: h("div", null, ...actions) })]);
+				return root([h(StateCard, { key: "s", title: errorText(error), action: h("div", { className: "dgg-actions" }, ...actions) })]);
 			}
 			// The chosen repository is what THIS view asked for; the Host echoes it,
 			// but the request is the source of truth (the drawer reuses it too).
@@ -798,7 +890,9 @@ window.__ModuleLoader__.load({
 				h(BranchChips, { key: "c", branches: value.branches, ref, onRef: (r) => update({ ref: r }) }),
 				h("div", { key: "m", className: "dgg-main" },
 					h("div", { key: "b", className: "dgg-body" },
-						commits.length === 0 ? h(StateCard, { title: tr("state.emptyRepo") })
+						commits.length === 0 ? h(StateCard, { title: tr("state.emptyRepo") },
+							h(PromptCta, { label: tr("cta.firstCommit"), prompt: value.prompts?.firstCommit ?? tr("prompt.firstCommit"), fillDraft: props.fillDraft }),
+							h("div", { className: "dgg-actions" }, h("button", { type: "button", className: "dgg-btn", onClick: refresh }, tr("toolbar.refresh"))))
 							: hits !== null && hits.size === 0 ? h(StateCard, { title: tr("state.noMatch", { query: q }) })
 								: h(CommitList, { commits: visible, lanes: value.lanes, selected, query: q, hits, firstHit, onSelect: select, more: value.more && q === "", onLoadMore: loadMore, loadingMore: loading && commits.length > 0 })),
 					selected !== null ? h(CommitDrawer, { key: "d", sessionId, repo: repoInfo, hash: selected, loaded: commits, onClose: () => select(null), onSelect: select }) : null),
@@ -835,7 +929,7 @@ window.__ModuleLoader__.load({
 		/* plugin                                                            */
 		/* ---------------------------------------------------------------- */
 
-		const inject = ["slots"];
+		const inject = ["slots", "sessions", "uiConversation"];
 
 		function safeLabel() {
 			try {
@@ -860,7 +954,12 @@ window.__ModuleLoader__.load({
 			}
 			try {
 				slots.inject("conversation.view", function* () {
-					yield slots.register({ name: "conversation.view", id: "git-graph", order: 30, label: safeLabel }, GitGraphView);
+					yield slots.register({
+						name: "conversation.view", id: "git-graph", order: 30, label: safeLabel,
+						// The composer face is bound per Session (queue-plus precedent);
+						// the component only uses it for the "let the Agent do it" button.
+						inject: (sessionId) => ({ fillDraft: (text) => fillDraft(ctx, sessionId, text) }),
+					}, GitGraphView);
 				});
 				globalThis.__DSH_GIT_GRAPH_APPLIED__ = true;
 				ctx.effect(() => () => {
@@ -884,6 +983,7 @@ window.__ModuleLoader__.load({
 		exports.refKind = refKind;
 		exports.refLabel = refLabel;
 		exports.matchCommits = matchCommits;
+		exports.fillDraft = fillDraft;
 		exports.fileScale = fileScale;
 		exports.translator = translator;
 		exports.errorText = errorText;

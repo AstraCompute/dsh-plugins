@@ -46,7 +46,7 @@ test("client bundle materializes under the Host loader contract and exports its 
 	}
 	assert.equal(typeof mod.BUILD, "string");
 	assert.equal(mod.ROUTE, "/dsh-git-graph");
-	assert.deepEqual([...mod.inject], ["slots"]);
+	assert.deepEqual([...mod.inject], ["slots", "sessions", "uiConversation"]);
 	assert.match(mod.BUILD, /^\d{4}-\d{2}-\d{2}\.\d+$/);
 	const host = fs.readFileSync(path.join(here, "..", "index.js"), "utf8");
 	assert.equal(host.match(/export const BUILD = "([^"]+)"/)[1], mod.BUILD, "index.js BUILD differs from client.js BUILD");
@@ -125,6 +125,26 @@ test("refKind, refLabel, matchCommits and fileScale", () => {
 	assert.equal(mod.fileScale([{ added: null, deleted: null }]), 1, "binary files never set the scale");
 });
 
+test("fillDraft writes the prompt through the Session input face, and degrades when it is missing", () => {
+	const mod = materialize();
+	const calls = [];
+	const actx = { get: (name) => (name === "conversation" ? { input: { for: (scope) => { calls.push(["for", scope]); return { setDraft: (text) => calls.push(["setDraft", text]), focus: () => calls.push(["focus"]) }; } } } : undefined) };
+	const ctx = { sessions: { scope: (id) => { calls.push(["scope", id]); return actx; } } };
+	assert.deepEqual(mod.fillDraft(ctx, "s1", "hello"), { ok: true });
+	assert.deepEqual(calls, [["scope", "s1"], ["for", actx], ["setDraft", "hello"], ["focus"]]);
+	// No session scope service: fall back to the root conversation service.
+	const viaRoot = [];
+	assert.deepEqual(mod.fillDraft({ uiConversation: { input: { for: () => ({ setDraft: (t) => viaRoot.push(t) }) } } }, "s1", "x"), { ok: true });
+	assert.deepEqual(viaRoot, ["x"]);
+	// Nothing to write to → the caller copies to the clipboard instead.
+	assert.deepEqual(mod.fillDraft({}, "s1", "x"), { ok: false, clipboard: false });
+	assert.deepEqual(mod.fillDraft({ sessions: { scope() { throw new Error("no scope"); } } }, "s1", "x"), { ok: false, clipboard: false });
+	for (const key of ["prompt.init", "prompt.firstCommit", "cta.init", "cta.hint", "cta.filled", "cta.clipboard", "cta.failed"]) {
+		assert.equal(typeof mod.LOCALES.zh[key], "string", key);
+		assert.equal(typeof mod.LOCALES.en[key], "string", key);
+	}
+});
+
 test("apply registers one conversation.view tab at order 30 and never throws", () => {
 	const mod = materialize();
 	const warnings = [];
@@ -153,6 +173,8 @@ test("apply registers one conversation.view tab at order 30 and never throws", (
 		assert.equal(registrations.length, 1);
 		assert.equal(registrations[0].opts.id, "git-graph");
 		assert.equal(registrations[0].opts.order, 30);
+		assert.equal(typeof registrations[0].opts.inject, "function", "the entry binds the composer face per Session");
+		assert.equal(typeof registrations[0].opts.inject("s9").fillDraft, "function");
 		assert.equal(registrations[0].opts.label(), "Git 树");
 		assert.equal(registrations[0].Component, mod.GitGraphView);
 		mod.apply(ctx);

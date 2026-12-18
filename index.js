@@ -66,11 +66,16 @@ function intIn(value, fallback, min, max) {
 /** Clamp the plugin config into the values the service uses. */
 export function normalizeConfig(config) {
 	const raw = config !== null && typeof config === "object" && !Array.isArray(config) ? config : {};
+	const prompt = (value) => (typeof value === "string" && value.trim() !== "" ? value.trim().slice(0, 2000) : null);
 	return {
 		limit: intIn(raw.limit, 300, 10, LIMITS.limit),
 		maxLanes: intIn(raw.maxLanes, 24, 2, LIMITS.maxLanes),
 		timeoutMs: intIn(raw.timeoutMs, 8000, 500, LIMITS.timeoutMs),
 		all: raw.all !== false,
+		// Optional overrides of the two composer prompts the view offers; the
+		// Client half carries the defaults, so null means "use the built-in text".
+		initPrompt: prompt(raw.initPrompt),
+		firstCommitPrompt: prompt(raw.firstCommitPrompt),
 	};
 }
 
@@ -216,11 +221,11 @@ export function createGraphService(cfg, resolveCwd, run, io = fs.promises) {
 		} catch (error) {
 			if (error instanceof GraphError && error.code === "NOT_A_REPO") {
 				const repos = repoRel === "" || repoRel === undefined ? await discoverRepos(cwd, io) : [];
-				error.details = { repos };
+				error.details = { repos, prompts: { init: cfg.initPrompt, firstCommit: cfg.firstCommitPrompt } };
 			}
 			throw error;
 		}
-		if (toplevel === "") throw new GraphError("NOT_A_REPO", "当前目录不是 Git 仓库", 409, { repos: [] });
+		if (toplevel === "") throw new GraphError("NOT_A_REPO", "当前目录不是 Git 仓库", 409, { repos: [], prompts: { init: cfg.initPrompt, firstCommit: cfg.firstCommitPrompt } });
 		// git reports the real path (macOS: /private/var…), so compare real paths.
 		const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 		const realDir = real(dir);
@@ -259,6 +264,7 @@ export function createGraphService(cfg, resolveCwd, run, io = fs.promises) {
 			lanes,
 			limit,
 			more,
+			prompts: { init: cfg.initPrompt, firstCommit: cfg.firstCommitPrompt },
 			elapsedMs: Date.now() - started,
 		};
 	}

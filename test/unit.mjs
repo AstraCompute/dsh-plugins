@@ -182,6 +182,10 @@ test("decodeInput validates the request shape", () => {
 	assert.equal(normalizeConfig({ limit: 5, maxLanes: 0, timeoutMs: 99999999 }).limit, 10);
 	assert.equal(normalizeConfig(null).all, true);
 	assert.equal(normalizeConfig({ all: false }).all, false);
+	assert.equal(normalizeConfig(null).initPrompt, null);
+	assert.equal(normalizeConfig({ initPrompt: "  do it  ", firstCommitPrompt: "x".repeat(5000) }).initPrompt, "do it");
+	assert.equal(normalizeConfig({ firstCommitPrompt: "x".repeat(5000) }).firstCommitPrompt.length, 2000, "prompt overrides are capped");
+	assert.equal(normalizeConfig({ initPrompt: 42 }).initPrompt, null);
 });
 
 function scriptedGit(scripts) {
@@ -242,7 +246,7 @@ test("graph action: --all by default, ref validation, more detection, status and
 	const svc3 = createGraphService(normalizeConfig(null), () => "/p", noRepo.run, fakeDir({ "/p": { "a": "dir" }, "/p/a": { ".git": "dir" } }));
 	const failure = await svc3.handleAction({ action: "graph", sessionId: "s" }).catch((e) => e);
 	assert.equal(failure.code, "NOT_A_REPO");
-	assert.deepEqual(failure.details, { repos: [{ rel: "a", name: "a" }] });
+	assert.deepEqual(failure.details, { repos: [{ rel: "a", name: "a" }], prompts: { init: null, firstCommit: null } });
 	await assert.rejects(svc3.handleAction({ action: "graph", sessionId: "s", repo: "../x" }), (e) => e.code === "INVALID_REPO");
 });
 
@@ -309,7 +313,7 @@ test("HTTP layer: 405 / 415 / 403 / 200 / error envelopes with details", async (
 	const noRepo = fakeResponse();
 	await handler(fakeRequest({ headers: JSON_H, body: JSON.stringify({ action: "graph", sessionId: "s" }) }), noRepo);
 	assert.equal(noRepo.status, 409);
-	assert.deepEqual(noRepo.payload.error, { code: "NOT_A_REPO", message: "x", details: { repos: [{ rel: "a", name: "a" }] } });
+	assert.deepEqual(noRepo.payload.error, { code: "NOT_A_REPO", message: "x", details: { repos: [{ rel: "a", name: "a" }], prompts: { init: null, firstCommit: null } } });
 	const ok = fakeResponse();
 	await handler(fakeRequest({ headers: JSON_H, body: JSON.stringify({ action: "inspect" }) }), ok);
 	assert.equal(ok.status, 200);
@@ -407,7 +411,7 @@ test("real git: a repository with a branch and a merge renders through the servi
 		assert.equal(detail.files.find((f) => f.path === "b.txt").added, 20);
 		const outside = await service.handleAction({ action: "graph", sessionId: "outside" }).catch((e) => e);
 		assert.equal(outside.code, "NOT_A_REPO", "a directory that is not a repository is reported as such");
-		assert.deepEqual(outside.details, { repos: [] }, "an empty temporary directory has nothing to offer");
+		assert.deepEqual(outside.details, { repos: [], prompts: { init: null, firstCommit: null } }, "an empty temporary directory has nothing to offer");
 		const missing = await service.handleAction({ action: "graph", sessionId: "missing" }).catch((e) => e);
 		assert.equal(missing.code, "PROJECT_UNREADABLE", "a directory that does not exist is not mistaken for a missing git");
 	} finally {
