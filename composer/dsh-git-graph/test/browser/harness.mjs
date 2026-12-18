@@ -13,7 +13,9 @@
  *   layout_assert  "<url>"                   # graph geometry, chips, drawer
  *
  * Query: ?w= / ?h= (box size, default 900×640)  ?composer=<px>  ?q=<text>
- *        ?branch=<ref>  ?norepo=1  ?race=<n>  ?err=<CODE>  ?lang=en|zh
+ *        ?branch=<ref>  ?norepo=1  ?empty=1 (repository without commits)
+ *        ?nofill=clipboard|fail  the composer face refuses (clipboard fallback / neither)
+ *        ?race=<n>  ?err=<CODE>  ?lang=en|zh
  * Env:   DSH_GG_REPO=<path>  use a real repository instead of the fixture
  *        DSH_ASAR=<path>      override the app bundle
  */
@@ -194,7 +196,7 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
       if (params.get("err")) return { status: 504, json: async () => ({ ok: false, error: { code: params.get("err"), message: "git 超时（/x）" } }) };
       // ?norepo=1 answers NOT_A_REPO for the Session directory only; once a
       // repository below it is chosen (body.repo), the graph is served.
-      if (params.get("norepo") && !body.repo) return { status: 409, json: async () => ({ ok: false, error: { code: "NOT_A_REPO", message: "当前目录不是 Git 仓库", details: { repos: [{ rel: "dsh-plugins", name: "dsh-plugins" }, { rel: "structure-lens-repo", name: "structure-lens-repo" }] } } }) };
+      if (params.get("norepo") && !body.repo) return { status: 409, json: async () => ({ ok: false, error: { code: "NOT_A_REPO", message: "当前目录不是 Git 仓库", details: { repos: [{ rel: "admech-theme/plugin", name: "plugin" }, { rel: "dsh-plugins", name: "dsh-plugins" }, { rel: "structure-lens-repo", name: "structure-lens-repo" }] } } }) };
       if (body.action === "commit") {
         const value = MOCK.details[body.hash];
         if (!value) return { status: 404, json: async () => ({ ok: false, error: { code: "NOT_FOUND", message: "找不到这个提交" } }) };
@@ -202,7 +204,8 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
       }
       if (body.action === "graph") {
         // "load more" asks for a bigger page; the fixture has fewer commits, so the same page answers.
-        const value = body.ref && body.ref !== "__all__" ? MOCK.byRef[body.ref] : MOCK.all;
+        let value = body.ref && body.ref !== "__all__" ? MOCK.byRef[body.ref] : MOCK.all;
+        if (params.get("empty") && value) value = { ...value, commits: [], more: false, lanes: 1 };
         if (!value) return { status: 400, json: async () => ({ ok: false, error: { code: "INVALID_REF", message: "未知的分支或引用" } }) };
         return { status: 200, json: async () => ({ ok: true, value }) };
       }
@@ -222,7 +225,12 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
     log("registered: " + __harness.registrations.join(", "));
     const view = registrations.find((r) => r.slot === "conversation.view");
     const h = React.createElement;
-    ReactDOMClient.createRoot(document.getElementById("view")).render(h(view.Component, { sessionId: "harness-session" }));
+    // The inject face the Host binds per Session, stubbed: it records the prompt
+    // instead of writing a composer, and can be told to refuse (?nofill=).
+    const nofill = params.get("nofill");
+    if (nofill) Object.defineProperty(navigator, "clipboard", { value: nofill === "clipboard" ? { writeText: async (t) => { (__harness.clipboard ??= []).push(t); } } : undefined, configurable: true });
+    __harness.drafts = [];
+    ReactDOMClient.createRoot(document.getElementById("view")).render(h(view.Component, { sessionId: "harness-session", fillDraft: (text) => { if (nofill) return { ok: false }; __harness.drafts.push(text); return { ok: true }; } }));
     const clickWhen = async (sel, text) => {
       const t0 = performance.now();
       while (true) {
@@ -232,7 +240,8 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
         await new Promise((r) => requestAnimationFrame(r));
       }
     };
-    await clickWhen(".dgg-row");
+    // States without rows (chooser / empty repository) have nothing to click.
+    if (!params.get("norepo") && !params.get("empty")) await clickWhen(".dgg-row");
     if (params.get("branch")) { await clickWhen(".dgg-chip", params.get("branch")); log("branch: " + params.get("branch")); }
     if (params.get("q")) {
       const input = document.querySelector(".dgg-search input");
