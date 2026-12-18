@@ -119,7 +119,10 @@ export function parseStatus(text) {
 }
 
 /**
- * Parse `git for-each-ref --format=<short>%1f<objectname:short>%1f<HEAD>%1f<upstream:short>%1f<track>`.
+ * Parse `git for-each-ref --format=<refname>%1f<objectname:short>%1f<HEAD>%1f<upstream:short>%1f<track>`
+ * over `refs/heads` and `refs/remotes`. Full names are shortened here so a
+ * symbolic `refs/remotes/origin/HEAD` (whose `:short` spelling is just "origin",
+ * indistinguishable from a local branch) can be dropped instead of shown.
  * @param text - raw git output.
  * @returns refs with `head` marking the checked-out one.
  */
@@ -128,9 +131,11 @@ export function parseRefs(text) {
 	if (typeof text !== "string") return refs;
 	for (const line of text.split("\n")) {
 		if (line === "") continue;
-		const [name, short, head, upstream, track] = line.split(FIELD);
-		if (typeof name !== "string" || name === "") continue;
-		refs.push({ name, short: short ?? name.slice(0, 7), head: head === "*", upstream: upstream && upstream !== "" ? upstream : null, track: track && track !== "" ? track : null });
+		const [full, short, head, upstream, track] = line.split(FIELD);
+		if (typeof full !== "string" || full === "") continue;
+		const name = full.replace(/^refs\/(heads|remotes)\//, "");
+		if (name === "" || name.endsWith("/HEAD")) continue;
+		refs.push({ name, short: short ?? full.slice(0, 7), head: head === "*", upstream: upstream && upstream !== "" ? upstream : null, track: track && track !== "" ? track : null });
 	}
 	return refs;
 }
