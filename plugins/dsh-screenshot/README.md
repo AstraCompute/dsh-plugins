@@ -15,7 +15,7 @@
 | 路径 | 触发条件 | 交互 | 说明 |
 | --- | --- | --- | --- |
 | macOS 原生（默认） | macOS 且宿主半份已激活 | 系统十字光标：拖拽框选区域，按空格切换「窗口」模式，Esc 取消 | 宿主半份调用 /usr/sbin/screencapture -i，能截到应用窗口之外的内容 |
-| Windows 原生（默认） | Windows 且宿主半份已激活 | 抓图约 0.5–1 秒 → 整屏预览 + 应用内裁剪层（拖拽选区、Enter 完成、Esc 取消） | 宿主半份用 PowerShell + System.Drawing 抓整个虚拟桌面，PNG 回传后由页面裁剪 |
+| Windows 原生（默认） | Windows 且宿主半份已激活 | 抓图约 0.5–1 秒 → 裁剪层请求页面全屏，整张桌面铺满显示器（拖拽选区、Enter 完成、Esc 取消；全屏被拒绝时退回窗口内的裁剪层） | 宿主半份用 PowerShell + System.Drawing 抓整个虚拟桌面，PNG 回传后由页面裁剪 |
 | 兜底 | 宿主路由不可用（Linux、宿主半份未激活） | 系统屏幕/窗口选择器 + 应用内裁剪层 | 浏览器半份调用 navigator.mediaDevices.getDisplayMedia |
 
 桌面壳未设置 setDisplayMediaRequestHandler，因此 Electron 下 getDisplayMedia 通常会被拒绝；
@@ -49,13 +49,14 @@ tests/windows-contract.test.mjs（Windows 契约 2 项）、tests/patch-entry.te
 
 本地开发改填本机绝对路径，会以软链安装、改代码即时生效。
 
-方式 B 的 mount.sh / unmount.sh 是 bash 脚本：Windows 上请用插件管理器安装，或在 Git Bash 里执行。
+方式 B 的 mount.sh / unmount.sh 是 bash 脚本：Windows 上请用插件管理器安装，或直接运行它们包装的 `node scripts\patch-entry.mjs mount` / `unmount`（纯 Node，无需 bash）。
 Windows 端不需要额外安装组件，抓图用的是系统自带的 Windows PowerShell 5.1。
 
 ### 方式 B：手动挂载
 
     bash scripts/mount.sh          # 在仓库根目录执行：备份并写入 profile 补丁层
     bash scripts/unmount.sh        # 移除
+    node scripts\patch-entry.mjs mount    # Windows：同一逻辑，无需 bash
 
 补丁层条目形如：
 
@@ -83,7 +84,7 @@ Windows 端不需要额外安装组件，抓图用的是系统自带的 Windows 
 1. 隐藏 DeepSeek Harness：macOS 优先 System Events，失败回退 AppKit 的 NSRunningApplication.hide；
    Windows 用 user32 `ShowWindow(hwnd, SW_HIDE)`（窗口句柄取自应用进程的 MainWindowHandle）；
 2. 等隐藏动画结束（320ms）再截图，保证动画过程不会被截进去；
-3. 无论成功、取消还是报错，**finally 里都必定恢复窗口并置前**（最多重试 3 次；Windows 用 `SW_RESTORE` + `SetForegroundWindow`）。
+3. 无论成功、取消还是报错，**finally 里都必定恢复窗口并置前**（最多重试 3 次；Windows 用 `IsZoomed` 判断——原本最大化的窗口用 `SW_SHOWMAXIMIZED` 恢复，否则 `SW_RESTORE`，再 `SetForegroundWindow`——这样截图不会把最大化的窗口变小）。
 
 macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」的自动化授权；拒绝也不影响
 使用——会自动走 AppKit 通道。Windows 不需要任何授权，但极少数情况下进程拿不到 MainWindowHandle，
@@ -95,7 +96,7 @@ macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」�
 
 - **抓图**：`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File capture.ps1 -Out <png>`，
   脚本内 `SetProcessDPIAware` + `SystemInformation.VirtualScreen` + `Graphics.CopyFromScreen`，覆盖所有显示器。
-- **裁剪**：宿主返回整屏 PNG，浏览器半份用 `createImageBitmap` 解码后复用同一套裁剪层（拖拽、Enter、Esc）。
+- **裁剪**：宿主返回整屏 PNG，浏览器半份用 `createImageBitmap` 解码后复用同一套裁剪层（拖拽、Enter、Esc）。裁剪层打开时请求 `document.documentElement.requestFullscreen()`，让整张桌面铺满显示器而不是缩进 Harness 窗口（窗口没最大化时差别很大）；全屏需要用户激活且宿主允许，被拒绝时静默退回窗口内裁剪。全屏下按 Esc 由 Chromium 先退出全屏，裁剪层把这次 `fullscreenchange` 当作取消；窗口尺寸变化时按图像坐标重算选区，不会重置已拖好的框。
 - **隐藏/恢复**：`user32.ShowWindow` + `IsWindowVisible`，每次操作一个短期 PowerShell 进程（超时 8 秒）。
 - **失败语义**：PowerShell 缺失/被杀软拦截/执行策略拒绝时，路由返回 500，输入框上方显示「截图失败：<原文>」。
 - **不做的事**：不写注册表、不装服务、不申请任何权限；除了抓图瞬间的 PNG，不落任何文件到磁盘。

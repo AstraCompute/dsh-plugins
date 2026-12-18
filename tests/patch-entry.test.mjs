@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findOwnBlocks, namesOurEntry, withoutOurBlocks, withOurBlock, ENTRY_PATH } from "../scripts/patch-entry.mjs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { findOwnBlocks, namesOurEntry, sameFile, withoutOurBlocks, withOurBlock, ENTRY_PATH } from "../scripts/patch-entry.mjs";
 
 const OUR_BLOCK = [
 	"# >>> dsh-screenshot plugin >>>",
@@ -63,4 +65,13 @@ test("mount is idempotent and unmount is exact", () => {
 test("a foreign list item between markers is reported as one block, not two", () => {
 	const fixture = ["- insert:", "    - id: dsh-screenshot", "      name: '" + ENTRY_PATH + "'", "- id: whale-pet", "  disabled: true"].join("\n");
 	assert.equal(findOwnBlocks(fixture.split("\n")).length, 1);
+});
+
+test("sameFile honours the platform's case rules and separator differences", () => {
+	const base = join(tmpdir(), "patch-entry.mjs");
+	assert.equal(sameFile(base, base), true);
+	assert.equal(sameFile("scripts/patch-entry.mjs", join(process.cwd(), "scripts", "patch-entry.mjs")), true, "a relative argv[1] resolves against cwd");
+	assert.equal(sameFile(base, base + ".bak"), false);
+	const upper = base.toUpperCase();
+	assert.equal(sameFile(base, upper), process.platform === "win32", "Windows ignores case in file names; POSIX does not");
 });

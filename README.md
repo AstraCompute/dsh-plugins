@@ -12,8 +12,8 @@
 | 能力 | 说明 |
 | --- | --- |
 | 「＋」菜单集成 | 通过 Harness 的 ctx.commandUi.register 注册两个条目：截图 / 截图 · 隐藏本窗口 |
-| 原生截图 | macOS：/usr/sbin/screencapture -i 系统十字光标框选（空格切窗口模式，Esc 取消）；Windows：PowerShell + System.Drawing 抓整个虚拟桌面，再用应用内裁剪层框选 |
-| 隐藏本窗口 | 截图前隐藏 Harness 窗口（macOS：System Events 优先、AppKit 回退；Windows：user32 ShowWindow），截完必定恢复并置前 |
+| 原生截图 | macOS：/usr/sbin/screencapture -i 系统十字光标框选（空格切窗口模式，Esc 取消）；Windows：PowerShell + System.Drawing 抓整个虚拟桌面，再用应用内裁剪层框选——裁剪层会请求页面全屏，整张桌面铺满显示器而不是缩在窗口里 |
+| 隐藏本窗口 | 截图前隐藏 Harness 窗口（macOS：System Events 优先、AppKit 回退；Windows：user32 ShowWindow），截完必定恢复并置前；窗口若原本是最大化的，恢复后仍是最大化的 |
 | 图片入框 | conversation.createDrafts + shell.addFiles，与拖拽/粘贴图片完全同一条链路，发送时自动上传与图片接纳 |
 | 兜底路径 | 宿主路由不可用时回退到 getDisplayMedia + 应用内裁剪层（浏览器打开 GUI 时可用） |
 
@@ -63,6 +63,12 @@
     bash scripts/unmount.sh    # 只移除本插件自己的条目，其他内容原样保留
     node scripts/patch-entry.mjs status   # 查看当前是否挂载
 
+Windows 上没有 bash 时直接调用同一逻辑（`mount.sh` / `unmount.sh` 只是它的包装）：
+
+    node scripts\patch-entry.mjs mount
+    node scripts\patch-entry.mjs unmount
+    node scripts\patch-entry.mjs status
+
 脚本按行范围**精确匹配**（只认 `- insert:` 里 name 指向本插件 entry.js 的块），
 不会像"标记块整块删除"那样误删别人落在标记之间的条目。
 
@@ -74,7 +80,7 @@
 - **图片入框**复刻了 Harness 内置「上传文件 / 拖拽」路径：ctx.sessions.scope(sessionId) → actx.get("conversation") → createDrafts(sessionId, [file]) → conversation.input.for(actx).addFiles([], ids)，失败则 releaseDraftAttachments。
 - **原生截图**在宿主半份用 webServer.register 暴露 /dsh-screenshot/* 路由；浏览器半份拿不到子进程能力，只能经这条回环路由取 PNG 字节。
 - **两条原生路径共用一份契约**：`/status` 返回 `mode`（`interactive` = 系统层框选，`fullscreen` = 整屏抓取后由页面裁剪），客户端据此决定要不要进裁剪层。
-- **隐藏本窗口**壳里没有任何窗口 IPC，因此用系统层实现：macOS 走 System Events 的 set visible of process + AppKit 的 NSRunningApplication.hide 双通道；Windows 走 user32 的 ShowWindow（SW_HIDE / SW_RESTORE）。截图期间隐藏，finally 必定恢复（最多 3 次重试）。
+- **隐藏本窗口**壳里没有任何窗口 IPC，因此用系统层实现：macOS 走 System Events 的 set visible of process + AppKit 的 NSRunningApplication.hide 双通道；Windows 走 user32 的 ShowWindow（SW_HIDE 隐藏；恢复时先查 IsZoomed——隐藏不清除 WS_MAXIMIZE 位，而 SW_RESTORE 会把最大化窗口还原成普通尺寸，所以仍标记为最大化的窗口用 SW_SHOWMAXIMIZED，其余才用 SW_RESTORE）。截图期间隐藏，finally 必定恢复（最多 3 次重试）。
 
 ## Windows 上怎么工作（与 macOS 的差异）
 
@@ -82,7 +88,7 @@
 | --- | --- | --- |
 | 框选方式 | 系统十字光标，在系统层框选 | 先抓整个虚拟桌面（所有显示器拼成一张图），再在页面内拖拽选区 |
 | 取消 | 截图过程中按 Esc | 抓图瞬间完成，取消发生在应用内裁剪层（Esc / 「取消」按钮） |
-| 隐藏窗口 | System Events / AppKit | user32 `ShowWindow`（`SW_HIDE` → `SW_RESTORE` + 置前） |
+| 隐藏窗口 | System Events / AppKit | user32 `ShowWindow`（`SW_HIDE` → `IsZoomed` ? `SW_SHOWMAXIMIZED` : `SW_RESTORE` + 置前） |
 | 权限 | 屏幕录制 + 可能的自动化授权 | 无需任何系统权限 |
 | 高 DPI | 系统处理 | 脚本调用 `SetProcessDPIAware`，按物理像素抓取，避免模糊 |
 

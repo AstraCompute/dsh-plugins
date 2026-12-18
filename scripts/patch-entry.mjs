@@ -27,6 +27,17 @@ export const ENTRY_ID = "dsh-screenshot";
 export const MARK_BEGIN = "# >>> dsh-screenshot plugin >>>";
 export const MARK_END = "# <<< dsh-screenshot plugin <<<";
 
+/**
+ * Whether two path strings name the same script file. Windows compares file
+ * names case-insensitively, so `node SCRIPTS\patch-entry.mjs` must still count
+ * as "this file is the main module" (a plain string compare would run nothing).
+ */
+export function sameFile(left, right) {
+	const a = resolve(left);
+	const b = resolve(right);
+	return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
 /** Replace a Windows path separator so matching works on every platform. */
 function normalize(text) {
 	return text.replaceAll("\\", "/");
@@ -155,4 +166,4 @@ function main() {
 	process.exitCode = 1;
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) main();
+if (process.argv[1] !== undefined && sameFile(process.argv[1], fileURLToPath(import.meta.url))) main();
