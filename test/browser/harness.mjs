@@ -24,12 +24,21 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import cp from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGitRunner, createGraphService, normalizeConfig } from "../../index.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..", "..");
-const ASAR = process.env.DSH_ASAR ?? "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar";
+/** app.asar of a standard desktop install on this platform (macOS bundle, or the Windows per-user / system install). */
+function defaultAsar() {
+	const candidates = ["/Applications/DeepSeek Harness.app/Contents/Resources/app.asar"];
+	if (process.env.LOCALAPPDATA) candidates.push(path.join(process.env.LOCALAPPDATA, "Programs", "DeepSeek Harness", "resources", "app.asar"));
+	if (process.env.ProgramFiles) candidates.push(path.join(process.env.ProgramFiles, "DeepSeek Harness", "resources", "app.asar"));
+	return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0];
+}
+const ASAR = process.env.DSH_ASAR ?? defaultAsar();
+/** file: URL of a path on any platform (`file://` + a Windows path is not a URL). */
+const fileUrl = (p) => pathToFileURL(p).href;
 const REACT_PKG = "@deepseek-ai/dsh-client-ui-react";
 const cacheDir = path.join(here, ".cache");
 
@@ -123,7 +132,7 @@ for (const file of ["client.js", "client.rolldown-runtime.js", "client.react.js"
 	fs.writeFileSync(path.join(reactDir, file), text);
 	chunks.push(file);
 }
-const clientJs = "file://" + path.join(root, "client.js");
+const clientJs = fileUrl(path.join(root, "client.js"));
 
 const html = `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>dsh-git-graph client smoke</title>
@@ -267,5 +276,5 @@ html,body{height:100%}body{background:#1b1b1d;color:#ececec;font:13px/20px -appl
 const out = path.join(cacheDir, "index.html");
 fs.writeFileSync(out, html);
 console.log("harness: " + out);
-console.log("layout_audit  file://" + out + "?w=900&h=640");
-console.log("layout_assert file://" + out + "?w=900&h=640   (also ?branch=feature/graph, ?q=lanes, ?norepo=1, ?w=520&h=480)");
+console.log("layout_audit  " + fileUrl(out) + "?w=900&h=640");
+console.log("layout_assert " + fileUrl(out) + "?w=900&h=640   (also ?branch=feature/graph, ?q=lanes, ?norepo=1, ?w=520&h=480)");

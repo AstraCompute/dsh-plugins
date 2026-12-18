@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 
@@ -19,12 +20,13 @@ import { FIELD, RECORD, assignLanes, parseLog, parseNumstat, parseRefs, parseSta
 const here = path.dirname(fileURLToPath(import.meta.url));
 const hasGit = (() => {
 	try {
-		fs.accessSync("/usr/bin/git");
-		return true;
+		return spawnSync("git", ["--version"], { stdio: "ignore" }).status === 0;
 	} catch {
-		return fs.existsSync("/usr/local/bin/git") || fs.existsSync("/opt/homebrew/bin/git");
+		return false;
 	}
 })();
+/** A virtual (never-touched) absolute root, so the scripted-filesystem cases work on POSIX and Windows alike. */
+const FAKE_ROOT = path.join(path.parse(process.cwd()).root, "dsh-git-graph-fake");
 
 const c = (hash, parents, extra = {}) => ({ hash, parents, author: "A", email: "a@x", time: 1, commitTime: 1, subject: hash, refs: [], ...extra });
 
@@ -145,24 +147,28 @@ function fakeDir(tree) {
 }
 
 test("discoverRepos finds nested repositories breadth-first and skips dependency folders", async () => {
+	const p = path.join(FAKE_ROOT, "p");
 	const tree = {
-		"/p": { "dsh-plugins": "dir", "docs": "dir", "node_modules": "dir", ".hidden": "dir", "README.md": "file" },
-		"/p/dsh-plugins": { ".git": "dir", "composer": "dir" },
-		"/p/docs": { "site": "dir" },
-		"/p/docs/site": { ".git": "file" },
-		"/p/node_modules": { "dep": "dir" },
-		"/p/node_modules/dep": { ".git": "dir" },
-		"/p/.hidden": { ".git": "dir" },
+		[p]: { "dsh-plugins": "dir", "docs": "dir", "node_modules": "dir", ".hidden": "dir", "README.md": "file" },
+		[path.join(p, "dsh-plugins")]: { ".git": "dir", "composer": "dir" },
+		[path.join(p, "docs")]: { "site": "dir" },
+		[path.join(p, "docs", "site")]: { ".git": "file" },
+		[path.join(p, "node_modules")]: { "dep": "dir" },
+		[path.join(p, "node_modules", "dep")]: { ".git": "dir" },
+		[path.join(p, ".hidden")]: { ".git": "dir" },
 	};
-	const found = await discoverRepos("/p", fakeDir(tree));
+	const found = await discoverRepos(p, fakeDir(tree));
 	assert.deepEqual(found, [{ rel: "dsh-plugins", name: "dsh-plugins" }, { rel: "docs/site", name: "site" }]);
 });
 
 test("resolveRepoDir refuses absolute paths and escapes, accepts nested relative paths", () => {
-	const cwd = "/p/session";
+	const cwd = path.join(FAKE_ROOT, "session");
 	assert.equal(resolveRepoDir(cwd, ""), cwd);
 	assert.equal(resolveRepoDir(cwd, undefined), cwd);
-	assert.equal(resolveRepoDir(cwd, "dsh-plugins"), "/p/session/dsh-plugins");
+	assert.equal(resolveRepoDir(cwd, "dsh-plugins"), path.join(cwd, "dsh-plugins"));
+	// A Session cwd may arrive with forward slashes; it must be normalised before containment.
+	assert.equal(resolveRepoDir(cwd.split(path.sep).join("/"), "dsh-plugins"), path.join(cwd, "dsh-plugins"));
+	if (process.platform === "win32") assert.doesNotThrow(() => resolveRepoDir(cwd.toUpperCase(), "dsh-plugins"));
 	assert.throws(() => resolveRepoDir(cwd, "../elsewhere"), (e) => e.code === "INVALID_REPO");
 	assert.throws(() => resolveRepoDir(cwd, "a/../../b"), (e) => e.code === "INVALID_REPO");
 	assert.throws(() => resolveRepoDir(cwd, "/etc"), (e) => e.code === "INVALID_REPO");
@@ -204,13 +210,14 @@ test("graph action: --all by default, ref validation, more detection, status and
 	const F = FIELD, R = RECORD;
 	const commitLine = (h, parents, subject, refs = "") => [h, parents, "Ada", "ada@x", "1700000000", "1700000000", subject, refs].join(F) + R;
 	const logAll = commitLine("a".repeat(40), "b".repeat(40), "tip", "HEAD -> main, origin/main") + "\n" + commitLine("b".repeat(40), "", "root") + "\n";
+	const repoRoot = path.join(FAKE_ROOT, "repo");
 	const { run, calls } = scriptedGit({
-		"rev-parse": () => "/repo\n",
+		"rev-parse": () => repoRoot + "\n",
 		"for-each-ref": () => ["refs/heads/main" + F + "aaaaaaa" + F + "*" + F + "origin/main" + F + "[ahead 1]", "refs/remotes/origin/main" + F + "aaaaaaa" + F + " " + F + F, "refs/remotes/origin/HEAD" + F + "aaaaaaa" + F + " " + F + F, "refs/heads/dev" + F + "bbbbbbb" + F + " " + F + F].join("\n") + "\n",
 		log: (args) => { if (args.at(-1) !== "--all") return logAll; assert.ok(args.includes("--all"), "the default page asks for --all"); return logAll; },
 		status: () => "## main...origin/main [ahead 1]\n M x.js\n?? y\n",
 	});
-	const service = createGraphService(normalizeConfig({ limit: 10 }), (id) => (id === "none" ? null : "/repo/sub"), run, acceptIo);
+	const service = createGraphService(normalizeConfig({ limit: 10 }), (id) => (id === "none" ? null : path.join(repoRoot, "sub")), run, acceptIo);
 	const page = await service.handleAction({ action: "graph", sessionId: "s" });
 	assert.equal(page.repo.name, "repo");
 	assert.equal(page.repo.inside, "sub");
@@ -233,17 +240,18 @@ test("graph action: --all by default, ref validation, more detection, status and
 	assert.equal(devCall.args.at(-1), "dev");
 	// `more` is true when git returned the extra commit.
 	const many = scriptedGit({
-		"rev-parse": () => "/repo\n", "for-each-ref": () => "", status: () => "",
+		"rev-parse": () => repoRoot + "\n", "for-each-ref": () => "", status: () => "",
 		log: () => Array.from({ length: 11 }, (_, i) => commitLine(String(i % 10).repeat(40), "", "c" + i)).join(""),
 	});
-	const svc2 = createGraphService(normalizeConfig({ limit: 10, all: true }), () => "/repo", many.run, acceptIo);
+	const svc2 = createGraphService(normalizeConfig({ limit: 10, all: true }), () => repoRoot, many.run, acceptIo);
 	const page2 = await svc2.handleAction({ action: "graph", sessionId: "s", limit: 10 });
 	assert.equal(page2.more, true);
 	assert.equal(page2.commits.length, 10);
 	// NO_PROJECT and NOT_A_REPO with discovered repositories attached.
 	await assert.rejects(service.handleAction({ action: "graph", sessionId: "none" }), (e) => e.code === "NO_PROJECT");
 	const noRepo = scriptedGit({ "rev-parse": () => { throw new GraphError("NOT_A_REPO", "x", 409); } });
-	const svc3 = createGraphService(normalizeConfig(null), () => "/p", noRepo.run, fakeDir({ "/p": { "a": "dir" }, "/p/a": { ".git": "dir" } }));
+	const noRepoCwd = path.join(FAKE_ROOT, "p-no-repo");
+	const svc3 = createGraphService(normalizeConfig(null), () => noRepoCwd, noRepo.run, fakeDir({ [noRepoCwd]: { "a": "dir" }, [path.join(noRepoCwd, "a")]: { ".git": "dir" } }));
 	const failure = await svc3.handleAction({ action: "graph", sessionId: "s" }).catch((e) => e);
 	assert.equal(failure.code, "NOT_A_REPO");
 	assert.deepEqual(failure.details, { repos: [{ rel: "a", name: "a" }], prompts: { init: null, firstCommit: null } });
@@ -298,7 +306,8 @@ const JSON_H = { "content-type": "application/json" };
 
 test("HTTP layer: 405 / 415 / 403 / 200 / error envelopes with details", async () => {
 	const { run } = scriptedGit({ "rev-parse": () => { throw new GraphError("NOT_A_REPO", "x", 409, { repos: [{ rel: "a", name: "a" }] }); }, inspect: () => "" });
-	const service = createGraphService(normalizeConfig(null), () => "/p", run, fakeDir({ "/p": { "a": "dir" }, "/p/a": { ".git": "dir" } }));
+	const httpCwd = path.join(FAKE_ROOT, "p-http");
+	const service = createGraphService(normalizeConfig(null), () => httpCwd, run, fakeDir({ [httpCwd]: { "a": "dir" }, [path.join(httpCwd, "a")]: { ".git": "dir" } }));
 	const handler = createHandler(service);
 	const notAllowed = fakeResponse();
 	await handler(fakeRequest({ method: "GET" }), notAllowed);
