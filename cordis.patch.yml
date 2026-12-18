@@ -1,0 +1,20 @@
+# dsh-github-explorer bundle patch: registers the plugin row with its defaults.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+- insert:
+    - id: github-explorer
+      name: 'dsh-github-explorer'
+      config:
+        # Credential reference (POSIX name) that holds the GitHub token. Resolution
+        # checks the DSH credential store first, then the launching environment,
+        # so an existing GITHUB_TOKEN variable is picked up without typing it again.
+        tokenRef: GITHUB_TOKEN
+        # GitHub API origin; point both bases at your server for GitHub Enterprise.
+        apiBase: https://api.github.com
+        # GitHub web origin, used for the links the page opens.
+        webBase: https://github.com
+        # Seconds an overview or repository-detail answer stays fresh.
+        cacheTtlSeconds: 60
+        # Pages fetched per list call (100 items each) before the list is truncated.
+        maxPages: 10
+        # Outbound request timeout for each GitHub API call.
+        timeoutMs: 15000
