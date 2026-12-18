@@ -15,6 +15,7 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 | `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.0 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `^0.3.0-rc.2` |
 | `composer/` | [dsh-file-tree](composer/dsh-file-tree) | 1.0.0 | 「文件树」页签（轨迹之后）：带大小占比条的目录树 + 可钻取矩形图，搜索 / 隐藏文件 / 排序 | `^0.3.0-rc.2` |
 | `composer/` | [dsh-git-graph](composer/dsh-git-graph) | 1.0.0 | 「Git 树」页签（轨迹之后）：SVG 泳道提交图、工作区状态摘要、分支筹码、搜索、提交改动文件 | `^0.3.0-rc.2` |
+| `composer/` | [dsh-github-explorer](composer/dsh-github-explorer) | 1.0.0 | 左侧栏「GitHub」面板（插件 / 自动化任务之后）：个人与组织仓库、可见性、你的权限角色、协作者、Stars/Forks/Issues、最近推送；令牌存入 DSH 凭据存储 | `^0.3.0-rc.4` |
 | `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.0 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `^0.3.0-rc.2` |
 
 ## 安装
@@ -31,6 +32,7 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-queue-plus
 github:AstraCompute/dsh-plugins#path:/composer/dsh-usage-meter
 github:AstraCompute/dsh-plugins#path:/composer/dsh-file-tree
 github:AstraCompute/dsh-plugins#path:/composer/dsh-git-graph
+github:AstraCompute/dsh-plugins#path:/composer/dsh-github-explorer
 github:AstraCompute/dsh-plugins#path:/teams/dsh-team-model
 ```
 
@@ -44,6 +46,7 @@ github:AstraCompute/dsh-plugins#dsh-queue-plus
 github:AstraCompute/dsh-plugins#dsh-usage-meter
 github:AstraCompute/dsh-plugins#dsh-file-tree
 github:AstraCompute/dsh-plugins#dsh-git-graph
+github:AstraCompute/dsh-plugins#dsh-github-explorer
 github:AstraCompute/dsh-plugins#dsh-team-model
 ```
 
