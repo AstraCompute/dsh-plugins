@@ -12,14 +12,16 @@ function runSync(command, args, options = {}) {
 
 export function findPython() {
   const home = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
-  const candidates = [
-    process.env.DSH_PYTHON,
-    process.env.TEST_PYTHON,
-    path.join(home, 'dsh-runtimes', 'dsh-primary-runtime', 'dependencies', 'python', 'bin', 'python3'),
-    process.platform === 'win32' ? 'python' : 'python3',
-    'python',
-  ].filter(Boolean);
+  const runtimeRoots = [process.env.DSH_PRIMARY_RUNTIME, path.join(home, 'dsh-runtimes', 'dsh-primary-runtime')].filter(Boolean);
+  const candidates = [process.env.DSH_PYTHON, process.env.TEST_PYTHON];
+  for (const root of runtimeRoots) {
+    // The bundled runtime uses bin/python3 on POSIX and python.exe at the root on Windows.
+    candidates.push(path.join(root, 'dependencies', 'python', process.platform === 'win32' ? 'python.exe' : 'bin/python3'));
+    if (process.platform !== 'win32') candidates.push(path.join(root, 'dependencies', 'python', 'bin', 'python'));
+  }
+  candidates.push(process.platform === 'win32' ? 'python' : 'python3', 'python');
   for (const candidate of candidates) {
+    if (!candidate) continue;
     const probe = runSync(candidate, ['-c', 'import docx, pptx, openpyxl, pypdf, PIL'], { timeout: 20_000 });
     if (probe.status === 0) return candidate;
   }

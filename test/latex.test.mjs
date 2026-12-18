@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildLatex, parseLatexLog } from '../lib/latex.js';
+import { detectLatexEngine } from '../lib/tex.js';
 import { cleanup, hasCommand, prepareFixtures } from './helpers.mjs';
 
 let dir;
@@ -19,6 +20,12 @@ const tex = (name) => path.join(dir, 'tex', name);
 const hasPdflatex = hasCommand('pdflatex');
 const hasXelatex = hasCommand('xelatex');
 const hasBibtex = hasCommand('bibtex');
+
+test('a UTF-8 BOM does not hide the magic engine comment', () => {
+  const source = '\uFEFF% !TEX program = lualatex\n\\documentclass{article}\n\\begin{document}\\end{document}\n';
+  assert.equal(detectLatexEngine(source).engine, 'lualatex');
+  assert.equal(detectLatexEngine('% !TEX program = xelatex\n').engine, 'xelatex');
+});
 
 test('log parser recognizes citation lines without page numbers and biblatex summaries', () => {
   const parsed = parseLatexLog([

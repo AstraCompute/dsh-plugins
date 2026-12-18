@@ -336,6 +336,16 @@ OPERATIONS = {
 
 def main():
     try:
+        # Windows gives piped stdin/stdout the OEM code page (e.g. gbk) even though the
+        # Node caller writes UTF-8 JSON. Pin the stream encoding so titles and paths
+        # round-trip on every platform (PYTHONUTF8=1 from the caller does the same).
+        for stream in (sys.stdin, sys.stdout):
+            reconfigure = getattr(stream, "reconfigure", None)
+            if reconfigure is not None:
+                try:
+                    reconfigure(encoding="utf-8")
+                except Exception:
+                    pass
         raw = sys.stdin.read()
         req = json.loads(raw)
         if not isinstance(req, dict):
