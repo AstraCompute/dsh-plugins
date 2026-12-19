@@ -101,7 +101,7 @@ export function describeGitFailure(error, cwd) {
 	if (error?.killed === true || /timed out/i.test(error?.message ?? "")) return new GraphError("GIT_TIMEOUT", `git 超时（${cwd}）`, 504);
 	if (/not a git repository/i.test(stderr) || /not a git repository/i.test(error?.message ?? "")) return new GraphError("NOT_A_REPO", "当前目录不是 Git 仓库", 409);
 	if (/detected dubious ownership/i.test(stderr)) return new GraphError("GIT_DUBIOUS", "git 拒绝访问（目录所有者不一致）", 409);
-	if (error?.code === "ENOENT") return new GraphError("GIT_MISSING", "未找到 git 可执行文件", 503);
+		if (error?.code === "ENOENT") return new GraphError("GIT_MISSING", "未找到 git 可执行文件（Windows：安装 Git for Windows 后完全重启 Harness，宿主才会继承新的 PATH）", 503);
 	const first = stderr.split("\n").find((line) => line.trim() !== "") ?? "";
 	return new GraphError("GIT_FAILED", first || error?.message || "git 执行失败", 500);
 }
