@@ -3,7 +3,7 @@
 在 DeepSeek Harness 的会话输入框点「＋」，菜单里选「截图」（或「截图 · 隐藏本窗口」），
 框选屏幕后图片**直接进入输入框附件轨**，随消息一起发给 Agent。
 
-- 适配：DeepSeek Harness Desktop 0.2.0-rc.2（macOS / Windows 10、11）
+- 适配：DeepSeek Harness Desktop 0.2.0-rc.2 / 0.3.0-rc.4（macOS / Windows 10、11；Windows 实测 0.3.0-rc.4）
 - 形态：Harness 双半份客户端插件（宿主 node 半份 + 浏览器半份），**不改 Electron 壳、不重打包应用、零第三方依赖**
 - 规模：插件本体约 1200 行 + 测试/脚本约 800 行，53 项自动化测试
 

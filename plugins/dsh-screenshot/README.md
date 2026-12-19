@@ -7,7 +7,7 @@
 
 两种方式截完的图片都**直接进入输入框附件轨**，随消息一起发送给 Agent。
 
-适配目标：DeepSeek Harness Desktop 0.2.0-rc.2（macOS / Windows 10、11）。只用 Harness 自身的扩展点，
+适配目标：DeepSeek Harness Desktop 0.2.0-rc.2 与 0.3.0-rc.4（macOS / Windows 10、11；Windows 已在 0.3.0-rc.4 实测）。只用 Harness 自身的扩展点，
 不改 Electron 壳、不重打包应用。
 
 ## 两条捕获路径
@@ -43,11 +43,11 @@ tests/windows-contract.test.mjs（Windows 契约 2 项）、tests/patch-entry.te
 仓库根声明了组合包（`dsh.bundle`）与浏览器半份（`dsh.client`），所以能走 Harness 自带的安装流程：
 
 1. **设置 → 插件 → 添加插件**；
-2. 「包名或地址」填 `https://github.com/RichardDou0607/dsh-screenshot`（或 `github:RichardDou0607/dsh-screenshot`）；
+2. 「包名或地址」填 `github:AstraCompute/dsh-plugins#path:/composer/dsh-screenshot`（跟随合集仓库的 `main`），或 `github:AstraCompute/dsh-plugins#dsh-screenshot`（按插件分支，分支根目录就是本包）；旧地址 `RichardDou0607/dsh-screenshot` 已归档，请勿再用；
 3. 安装完成后启用；菜单里没出现「截图」就重启一次 Harness；
 4. **设置 → 插件列表** 里可查看状态、启停与卸载。
 
-本地开发改填本机绝对路径，会以软链安装、改代码即时生效。
+本地开发改填本机绝对路径，会以软链安装、改代码即时生效。Windows 上没有 git 时把仓库下载成 zip 解压，填解压后 `composer\dsh-screenshot` 的绝对路径即可（只有插件管理器走 pnpm 的 git 安装时才需要 git）。
 
 方式 B 的 mount.sh / unmount.sh 是 bash 脚本：Windows 上请用插件管理器安装，或直接运行它们包装的 `node scripts\patch-entry.mjs mount` / `unmount`（纯 Node，无需 bash）。
 Windows 端不需要额外安装组件，抓图用的是系统自带的 Windows PowerShell 5.1。
@@ -97,7 +97,7 @@ macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」�
 - **抓图**：`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File capture.ps1 -Out <png>`，
   脚本内 `SetProcessDPIAware` + `SystemInformation.VirtualScreen` + `Graphics.CopyFromScreen`，覆盖所有显示器。
 - **裁剪**：宿主返回整屏 PNG，浏览器半份用 `createImageBitmap` 解码后复用同一套裁剪层（拖拽、Enter、Esc）。裁剪层打开时请求 `document.documentElement.requestFullscreen()`，让整张桌面铺满显示器而不是缩进 Harness 窗口（窗口没最大化时差别很大）；全屏需要用户激活且宿主允许，被拒绝时静默退回窗口内裁剪。全屏下按 Esc 由 Chromium 先退出全屏，裁剪层把这次 `fullscreenchange` 当作取消；窗口尺寸变化时按图像坐标重算选区，不会重置已拖好的框。
-- **隐藏/恢复**：`user32.ShowWindow` + `IsWindowVisible`，每次操作一个短期 PowerShell 进程（超时 8 秒）。
+- **隐藏/恢复**：`user32.ShowWindow` + `IsWindowVisible`，每次操作一个短期 PowerShell 进程（超时 20 秒：每次都是新起的 powershell.exe，`Add-Type` 编译 C# 在 Windows 上要数秒、负载下更久；太短会让恢复步骤在窗口还藏着时就放弃）。
 - **失败语义**：PowerShell 缺失/被杀软拦截/执行策略拒绝时，路由返回 500，输入框上方显示「截图失败：<原文>」。
 - **不做的事**：不写注册表、不装服务、不申请任何权限；除了抓图瞬间的 PNG，不落任何文件到磁盘。
 
