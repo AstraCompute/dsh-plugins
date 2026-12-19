@@ -74,18 +74,22 @@ test('pptx empty slide and xlsx error cells are reported with locations', async 
 });
 
 test('PDF validation reports structural integrity, text layer and encryption', async () => {
-  const valid = await validateDocument({ filePath: fixture('valid.pdf') });
+  // pdfinfo/qpdf are absent on a default Windows machine; page count and encryption then come
+  // from the fixture interpreter's pypdf, exactly as the doc_validate tool does in production.
+  const resolvePython = () => fixtures.python;
+  const valid = await validateDocument({ filePath: fixture('valid.pdf'), resolvePython });
   assert.equal(valid.errorCount, 0);
   assert.equal(valid.stats.pages, 2);
+  assert.ok(valid.checks.some((check) => check.id === 'pdf-pages' && check.status === 'pass'));
   if (hasCommand('pdftotext')) assert.ok(hasCode(valid, 'PDF_NO_TEXT'));
 
-  const encrypted = await validateDocument({ filePath: fixture('encrypted.pdf') });
+  const encrypted = await validateDocument({ filePath: fixture('encrypted.pdf'), resolvePython });
   assert.equal(encrypted.errorCount, 0);
   assert.ok(hasCode(encrypted, 'PDF_ENCRYPTED'));
   assert.equal(encrypted.stats.encrypted, true);
 
   if (hasCommand('qpdf') && hasCommand('pdfinfo')) {
-    const truncated = await validateDocument({ filePath: fixture('truncated.pdf') });
+    const truncated = await validateDocument({ filePath: fixture('truncated.pdf'), resolvePython });
     assert.equal(truncated.verdict, 'FAIL');
     assert.ok(truncated.errorCount > 0);
   }
