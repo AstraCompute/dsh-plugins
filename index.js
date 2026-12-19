@@ -351,7 +351,9 @@ export function apply(ctx, rawConfig) {
     const failures = [];
     for (const candidate of pythonCandidates()) {
       const probe = await runCommand(candidate, ['-c', 'import pypdf; print(getattr(pypdf, "__version__", "unknown"))'], {
-        timeoutMs: 15_000, env: toolEnv(), signal,
+        // Windows: a cold interpreter start under Defender takes seconds; too short a budget
+        // reports "no pypdf Python" on a machine that has one.
+        timeoutMs: process.platform === 'win32' ? 30_000 : 15_000, env: toolEnv(), signal,
       });
       if (probe.aborted) throw new Error('aborted');
       if (probe.code === 0) {
@@ -362,7 +364,7 @@ export function apply(ctx, rawConfig) {
     }
     throw new Error(
       `pdf_edit 找不到带 pypdf 的 Python 解释器。已尝试：\n${failures.join('\n')}\n`
-      + '请先用 load_workspace_dependencies 确认内置 Python 路径，或确保系统 python3 能 import pypdf；也可用 bash 直接运行 bundled Python 完成 PDF 编辑。',
+      + '请先用 load_workspace_dependencies 确认内置 Python 路径，或确保系统 Python（python3；Windows 为 python）能 import pypdf；也可用 shell 工具（bash 或 Windows 下的 pwsh）直接运行 bundled Python 完成 PDF 编辑。',
     );
   }
 
@@ -379,7 +381,9 @@ export function apply(ctx, rawConfig) {
     async execute(args, exec) {
       const filePath = await resolveToolPath(args?.path, exec);
       const kind = typeof args?.kind === 'string' ? args.kind : 'auto';
-      const result = await validateDocument({ filePath, kind, signal: exec.signal });
+      // Windows machines usually have no Poppler/qpdf: let PDF validation fall back to the
+      // same pypdf interpreter pdf_edit uses. The resolver runs only when those tools are missing.
+      const result = await validateDocument({ filePath, kind, signal: exec.signal, resolvePython: () => findPython(exec.signal) });
       return { ...result, path: filePath };
     },
   });
