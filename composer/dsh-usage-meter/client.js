@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-19.1";
+		const BUILD = "2026-12-20.1";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -189,9 +189,9 @@ button.dum-pill{cursor:pointer}
 [data-conversation-content]:not([data-conversation-variant=embedded]):has(aside[data-session-panel=docked]) aside[data-session-panel=docked]{max-height:calc(var(--dsh-conversation-viewport-height,100dvh) - 24px)}
 .dum-dayError{margin:4px 4px 0}
 /* Squeezed panel (tall composer, queue or notices above the composer): a
-   ResizeObserver in the daily section sets data-usage-meter-compact="1" on
-   the panel when its max-height drops below ~700px, and removes it again once
-   it grows back, so the sections shrink instead of forcing a scroll. */
+   ResizeObserver in the daily section raises data-usage-meter-compact on the
+   panel ("1", then "2") while its content overflows and lowers it again once
+   there is room, so the sections shrink instead of forcing a scroll. */
 /* Level 1: moderate shrink for a slightly squeezed panel. */
 [data-session-panel][data-usage-meter-compact="1"] .dum-cal{max-width:262px}
 [data-session-panel][data-usage-meter-compact="1"] .dum-dayCell{font-size:11px;min-height:22px}
@@ -207,29 +207,19 @@ button.dum-pill{cursor:pointer}
 [data-session-panel][data-usage-meter-compact="1"] .dum-secGroup{gap:4px;margin:4px 0 0}
 [data-session-panel][data-usage-meter-compact="1"] .dum-secFoot{min-height:22px;padding:0 6px 0 30px}
 [data-session-panel][data-usage-meter-compact="1"] .dum-legend{gap:2px}
-/* Level 2: tight shrink, only when level 1 still does not fit. */
-[data-session-panel][data-usage-meter-compact="2"] .dum-cal{max-width:170px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-dayCell{font-size:10px;min-height:18px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legendRow{line-height:14px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legendProvider{font-size:9px;line-height:11px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-daySummary{line-height:14px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot{font-size:10px;line-height:14px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-donutRow{margin-bottom:2px}
+/* Level 2: calendar only, when level 1 still does not fit. Instead of
+   squeezing every row further, the daily section drops its header (month
+   title, source toggle, month nav), summary, provider rows, donut + legend,
+   footer and note, and keeps the calendar at the level-1 size — the one
+   glanceable thing in a squeezed panel. A read error stays visible: a
+   failure is never hidden. */
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayHead,[data-session-panel][data-usage-meter-compact="2"] .dum-daySummary,[data-session-panel][data-usage-meter-compact="2"] .dum-srcStatus,[data-session-panel][data-usage-meter-compact="2"] .dum-donutRow,[data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot,[data-session-panel][data-usage-meter-compact="2"] .dum-dayNote{display:none}
+[data-session-panel][data-usage-meter-compact="2"] .dum-cal{max-width:262px;margin:0 auto}
+[data-session-panel][data-usage-meter-compact="2"] .dum-dayCell{font-size:11px;min-height:22px}
+/* The quota section keeps its tight rows. */
 [data-session-panel][data-usage-meter-compact="2"] .dum-secItemDetail{line-height:14px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{gap:2px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-donut{width:34px;height:34px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-dayScale{display:none}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legendRow{font-size:10px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legendPct{min-width:24px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legendVal{min-width:32px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-dayHead{margin:0 4px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-daySummary{font-size:11px;line-height:14px;margin:0 4px 2px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-cal{margin:0 auto 2px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-dayFoot{padding:0}
+[data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{gap:2px;margin:2px 0 0}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secFoot{min-height:20px;padding:0 6px 0 30px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{margin:2px 0 0}
-[data-session-panel][data-usage-meter-compact="2"] .dum-legend{gap:2px}
-[data-session-panel][data-usage-meter-compact="2"] .dum-donutRow{margin:0 4px 2px}
 .dum-secFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-height:22px;padding:0 6px 0 30px}
 .dum-secMeta{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-secActions{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:auto}
