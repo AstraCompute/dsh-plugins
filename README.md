@@ -162,12 +162,12 @@ node --test test/*.test.mjs
 - **视觉检查依赖模型读图能力**：`document_render` 需要模型路由支持图片输入；不支持时会报 `MODEL_DOES_NOT_SUPPORT_IMAGES`，此模式要求如实报告未完成，而不是假装看过。
 - **LibreOffice 与原版 Office 渲染差异**：分页、字体替换、复杂图表/动画/SmartArt 等可能不同；本机未安装目标软件时无法保证完全一致。
 - **结构校验不是万能的**：无法发现所有内容错误、所有版式问题或未知格式特性；对 XML 部件超过 32 MiB 的大文档会跳过深度解析。
-- **PDF 外部检查依赖 Poppler/qpdf**：缺失时对应检查标为跳过，不能视为通过。外部工具不可用时 `doc_validate` 可能只给出 WARN/PASS 的有限结论，需按 `checks` 中的 skip 说明。
+- **PDF 外部检查依赖 Poppler/qpdf**：缺失时结构（qpdf）、字体（pdffonts）与文本层（pdftotext）检查标为跳过，不能视为通过；页数与加密检测在没有 `pdfinfo`/`qpdf` 时退回 `pdf_edit` 同一个内置 Python 的 pypdf——默认 Windows 机器没有 Poppler，这就是 Windows 上的常规路径。外部工具不可用时 `doc_validate` 可能只给出 WARN/PASS 的有限结论，需按 `checks` 中的 skip 说明。
 - **PDF 加密强度**：内置 Python 缺少 `cryptography` 时 AES 不可用，退化为 RC4-128；高敏感交付需先升级运行环境或改用其他工具。
 - **Office 兼容性**：python-docx/python-pptx/openpyxl 不能完整往返所有高级特性（宏、数字签名、动画、OLE、复杂图表/切片器等）；复杂文件应最小改动、加强渲染检查，或明确告知限制。
 - **LaTeX 日志解析是猜模式**：基于日志文本的规则可能漏掉宏包自定义消息；最终以真实编译与渲染为准。
 - **无运行时强制拦截**：persona/技能是行为约束，无法阻止模型跳过步骤；请检查最终回复里的实际验证证据。
-- **`pdf_edit` 的 Python 发现**：若没有可用的带 pypdf 的 Python，工具会给出明确的失败信息；需要按技能说明用 `load_workspace_dependencies` 路径通过 bash 完成同等操作。
+- **`pdf_edit` 的 Python 发现**：若没有可用的带 pypdf 的 Python，工具会给出明确的失败信息（Windows 上探测超时放宽到 30 秒，冷启动的 Defender 扫描不算失败）；需要按技能说明用 `load_workspace_dependencies` 路径通过 shell（bash；Windows 下为 pwsh）完成同等操作。
 
 ## 卸载
 
