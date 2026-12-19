@@ -53,7 +53,7 @@ API Key 通过 `ctx.credentials.set(name, value)` 写入 Harness 凭据（`$DSH_
 
 - **智谱 GLM**：控制台用量页同款接口 `GET /api/monitor/credit-usage/usage-detail?startTime&endTime&type=1&usageType=MODEL`，用 Coding Plan 的 raw key，返回每个模型每天的 未命中输入 / 缓存命中 / 输出 token（三者之和 = 控制台的 totalTokens，已用真实账号核对为 1.000）。
 - **DeepSeek**：API Key 只能读余额（`api.deepseek.com` 只有 `/user/balance`）；token 用量在 Platform 网页接口 `GET platform.deepseek.com/api/v0/usage/by_api_key/amount?start&end&tz`（按 API Key、按模型、按天；区间 ≤ 31 天且 `start`/`end` 必须是北京 0 点）。鉴权用 **DSH 自己登录的 DeepSeek 账号**（`ctx.deepseekAccount.getPlatformSession()` 的令牌，以 `x-dsh-auth-token` 头发送——该令牌放 Bearer 会被拒 40003）；没登录时退到凭据 `DEEPSEEK_USER_TOKEN`（控制台 `localStorage.userToken`，以 Bearer 发送）。只把 Key 的名字带回页面，不回传 id。
-- 两家并行读取、各自失败：某一家读不到只在自己的状态行显示原因，另一家照常。Host 按月缓存 10 分钟；「立即刷新」强制重读；两家都读不到且用户没有手动选过来源时，自动回退到本机 DSH 日志并提示一次。
+- 两家并行读取、各自失败：某一家读不到只在自己的状态行显示原因，另一家照常。Host 按月、按家缓存 10 分钟；**「未配置 / 未登录」不是读数、不缓存**——DSH 启动时凭据与账号服务可能晚于插件就绪，下一次读取会重新解析并重试，另一家的新鲜读数照常复用；「立即刷新」发 `force:true` 强制重读两家；两家都读不到且用户没有手动选过来源时，自动回退到本机 DSH 日志并提示一次。
 - 口径：两家账户在平台上的**全部**用量（含 DSH 之外的调用），按北京时间按天；模型键为 `glm/<model>`、`deepseek/<model>`。
 
 ## 启动顺序
