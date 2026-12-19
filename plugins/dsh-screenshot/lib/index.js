@@ -35,8 +35,13 @@ const OSASCRIPT = "/usr/bin/osascript";
 const CAPTURE_ARGS = ["-i", "-x", "-t", "png"];
 /** A human may take a while to drag a region; abort well beyond that. */
 const CAPTURE_TIMEOUT_MS = 300000;
-/** Window-visibility scripts are fast; anything slower is a failure, not a wait. */
-const VISIBILITY_TIMEOUT_MS = 8000;
+/**
+ * Window-visibility scripts are short-lived, but every call is a fresh powershell.exe whose
+ * Add-Type C# compile alone takes seconds on Windows and far longer under load. A timeout that
+ * is too tight makes the restore step give up while the window is still hidden, so wait longer
+ * than a hide can ever need; a healthy call still returns as soon as the script exits.
+ */
+const VISIBILITY_TIMEOUT_MS = 20000;
 /** Settle time after hiding so the hide animation cannot appear in the capture. */
 const HIDE_SETTLE_MS = 320;
 /** Restore attempts before giving up on showing the application again. */

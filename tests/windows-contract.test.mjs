@@ -17,7 +17,10 @@ let probePromise = null;
 function runProbe() {
 	if (probePromise !== null) return probePromise;
 	probePromise = new Promise((resolve, reject) => {
-		execFile(process.execPath, [fixture], { timeout: 20000, encoding: "utf8" }, (error, stdout, stderr) => {
+		// A cold powershell.exe start plus the Add-Type C# compile inside the capture script
+		// takes 7-9 s on an idle Windows machine and well over 20 s under load (Defender scanning,
+		// a concurrent install); the probe must not fail merely for being slow.
+		execFile(process.execPath, [fixture], { timeout: 120000, encoding: "utf8" }, (error, stdout, stderr) => {
 			if (error !== null && error !== undefined) {
 				reject(new Error(typeof stderr === "string" && stderr !== "" ? stderr : error.message));
 				return;
