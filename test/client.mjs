@@ -153,3 +153,31 @@ test("formatting helpers: compact counts, tok/s rounding, money, path ellipsis",
 	assert.equal(mod.errorText(mod.translator(undefined), { code: "NO_PROJECT" }), "当前会话没有项目目录。");
 	assert.equal(mod.errorText(mod.translator(undefined), { message: "boom" }), "操作失败：boom");
 });
+
+test("compact level 2 keeps only the calendar: the other daily rows are display:none, the calendar keeps the level-1 size and a read error stays visible", () => {
+	const css = source.match(/const CSS = `([\s\S]*?)`\.replaceAll/)?.[1];
+	assert.ok(css, "CSS template not found in client.js");
+	// Every selector a level-2 rule hides (the rules are one per line, with the
+	// panel attribute repeated on each comma-joined selector).
+	const hidden = new Set();
+	for (const line of css.split("\n")) {
+		if (!line.includes('[data-usage-meter-compact="2"]')) continue;
+		for (const rule of line.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+			if (!/\bdisplay:\s*none\b/.test(rule[2])) continue;
+			for (const selector of rule[1].split(",")) hidden.add(selector.trim().split(/\s+/).pop());
+		}
+	}
+	assert.ok(hidden.size > 0, "no level-2 display:none rule found");
+	// In a squeezed panel only the calendar is glanceable: the month nav, source
+	// toggle, summary, provider rows, donut + legend and the streak footer go.
+	for (const selector of [".dum-dayHead", ".dum-daySummary", ".dum-srcStatus", ".dum-donutRow", ".dum-dayFoot", ".dum-dayNote"]) {
+		assert.ok(hidden.has(selector), selector + " must be hidden at level 2");
+	}
+	// The calendar itself and a read error stay visible.
+	for (const selector of [".dum-cal", ".dum-calWrap", ".dum-dayCell", ".dum-dayError"]) {
+		assert.ok(!hidden.has(selector), selector + " must stay visible at level 2");
+	}
+	// The calendar keeps the level-1 width instead of the old 170px squeeze.
+	assert.match(css, /\[data-usage-meter-compact="2"\] \.dum-cal\{max-width:262px/);
+	assert.doesNotMatch(css, /\[data-usage-meter-compact="2"\] \.dum-cal\{max-width:170px/);
+});
