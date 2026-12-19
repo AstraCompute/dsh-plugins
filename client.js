@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-17.05";
+		const BUILD = "2026-12-19.1";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -1845,6 +1845,9 @@ button.dum-pill{cursor:pointer}
 			const [source, setSource] = useState(() => storedSource() ?? "official");
 			const [official, setOfficial] = useState(null);
 			const [officialTick, setOfficialTick] = useState(0);
+			// Set by the manual refresh so the next officialUsage read asks the
+			// consoles again (force); the ten-minute tick leaves it alone.
+			const forceOfficialRef = useRef(false);
 			const [scanning, setScanning] = useState(false);
 			const [note, setNote] = useState(null);
 			const [error, setError] = useState(null);
@@ -1876,11 +1879,14 @@ button.dum-pill{cursor:pointer}
 				};
 			}, [sessionId, hidden, officialMode]);
 			// Console usage: one Host read per viewed month (the Host merges both
-			// providers and caches them), repeated on the ten-minute tick.
+			// providers and caches them), repeated on the ten-minute tick; the
+			// manual refresh bypasses that cache through the force flag.
 			useEffect(() => {
 				if (hidden || !officialMode) return undefined;
 				let alive = true;
-				act(sessionId, { action: "officialUsage", month: monthKey })
+				const force = forceOfficialRef.current;
+				forceOfficialRef.current = false;
+				act(sessionId, { action: "officialUsage", month: monthKey, force })
 					.then((data) => {
 						if (alive) {
 							setOfficial(data);
@@ -1991,6 +1997,7 @@ button.dum-pill{cursor:pointer}
 			};
 			const refreshOfficial = () => {
 				setError(null);
+				forceOfficialRef.current = true;
 				setOfficialTick((tick) => tick + 1);
 			};
 			const totalOf = (day) => {
