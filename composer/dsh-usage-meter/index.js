@@ -581,8 +581,52 @@ export function apply(ctx, config) {
 
 	/* ---------------------- official (console) usage ---------------------- */
 
+	/**
+	 * Per Beijing month, each provider's last console reading with its own
+	 * time, or null while that provider has nothing worth keeping. A provider
+	 * is reused or asked again on its own, so one console's fresh reading
+	 * survives the other one being re-read.
+	 */
 	const officialCache = new Map();
 	const officialInflight = new Map();
+
+	/** A reading younger than the account-level TTL. */
+	const freshReading = (entry, now) => entry !== undefined && entry !== null && now - entry.at < OFFICIAL_TTL_MS;
+
+	/**
+	 * Whether a reading may be kept for the TTL. "Not configured" is not a
+	 * console reading: it comes from the Host's own credential lookup and flips
+	 * the moment the credentials or DeepSeek-account service comes up (DSH
+	 * starts them after plugins), so the next call must ask again instead of
+	 * repeating a stale verdict for ten minutes.
+	 */
+	const keepable = (provider) => !(provider.enabled === true && provider.configured === false);
+
+	/** One provider's console read: its day buckets beside the wire view of its status. */
+	const readGlmConsole = (window, hit) => hit === null
+		? Promise.resolve({ days: {}, provider: { enabled: cfg.glm.enabled, configured: false, source: null, tokens: 0, models: 0, fetchedAt: null, error: cfg.glm.enabled ? { code: "NO_KEY", message: "credential " + cfg.glm.apiKeyEnvs.join(" / ") + " is not set" } : null } })
+		: fetchGlmUsageByModel({ key: hit.value, host: GLM_HOSTS[cfg.glm.region], start: window.start, end: window.end }).then(
+			(data) => ({ days: glmUsageDays(data, data.startDate), provider: { enabled: cfg.glm.enabled, configured: true, source: hit.source, tokens: data.totalTokens, models: data.models.length, fetchedAt: Date.now(), error: null } }),
+			(error) => ({ days: {}, provider: { enabled: cfg.glm.enabled, configured: true, source: hit.source, tokens: 0, models: 0, fetchedAt: null, error: describeError(error) } }),
+		);
+
+	/** The DeepSeek Platform twin of `readGlmConsole`. */
+	const readDeepSeekConsole = (window, platform) => platform === null
+		? Promise.resolve({ days: {}, provider: { enabled: cfg.deepseekPlatform.enabled, configured: false, tokenSource: null, ref: cfg.deepseekPlatform.apiKeyEnv, tokens: 0, requests: 0, keys: 0, models: [], fetchedAt: null, error: cfg.deepseekPlatform.enabled ? { code: "NO_TOKEN", message: "not signed in to DeepSeek and no Platform token" } : null } })
+		: fetchDeepSeekUsage({ token: platform.token, header: platform.header, origin: platform.origin, start: window.startSec, end: window.endSec }).then(
+			(data) => ({ days: data.days, provider: { enabled: cfg.deepseekPlatform.enabled, configured: true, tokenSource: platform.source, ref: platform.ref, tokens: data.total, requests: data.requests, keys: data.keys.length, models: data.models, fetchedAt: Date.now(), error: null } }),
+			(error) => ({ days: {}, provider: { enabled: cfg.deepseekPlatform.enabled, configured: true, tokenSource: platform.source, ref: platform.ref, tokens: 0, requests: 0, keys: 0, models: [], fetchedAt: null, error: describeError(error) } }),
+		);
+
+	/** The wire shape of one month: both providers' days merged, each provider's status beside them. */
+	const officialValue = (window, glm, deepseek, now) => ({
+		month: window.month,
+		start: window.start,
+		end: window.end,
+		days: mergeUsageDays(glm.days, deepseek.days),
+		providers: { glm: glm.provider, deepseek: deepseek.provider },
+		fetchedAt: now,
+	});
 
 	/**
 	 * The DeepSeek Platform session for the usage endpoint. DSH's own DeepSeek
@@ -620,12 +664,21 @@ export function apply(ctx, config) {
 	 * Account-level tokens of one Beijing calendar month, straight from the two
 	 * consoles, in the daily section's own day → model → bucket shape. The two
 	 * providers are read in parallel and fail independently: one provider's
-	 * error is reported beside the other's numbers.
+	 * error is reported beside the other's numbers. Each provider's reading is
+	 * kept per month for the TTL on its own (`cached` is true only when neither
+	 * console was asked), and a provider that could not resolve its credential
+	 * keeps nothing, so the next call asks again.
 	 */
 	async function officialUsage(input) {
 		const window = beijingMonthWindow(input.month, Date.now());
-		const cached = officialCache.get(window.month);
-		if (!input.force && cached !== undefined && Date.now() - cached.at < OFFICIAL_TTL_MS) return { ...cached.value, cached: true };
+		const entry = officialCache.get(window.month);
+		const now = Date.now();
+		// A forced read asks both consoles again; otherwise each provider's own
+		// fresh reading is reused while the other may still be asked.
+		const usable = (name) => (!input.force && freshReading(entry?.[name], now) ? entry[name] : null);
+		const glmEntry = usable("glm");
+		const deepseekEntry = usable("deepseek");
+		if (glmEntry !== null && deepseekEntry !== null) return { ...officialValue(window, glmEntry.read, deepseekEntry.read, now), cached: true };
 		if (officialInflight.has(window.month)) return officialInflight.get(window.month);
 		const run = (async () => {
 			const [glmHit, platform] = await Promise.all([
@@ -636,45 +689,19 @@ export function apply(ctx, config) {
 			q.deepseekPlatformConfigured = cfg.deepseekPlatform.enabled ? platform !== null : null;
 			q.deepseekPlatformSource = platform?.source ?? null;
 			q.deepseekPlatformRef = platform?.ref ?? cfg.deepseekPlatform.apiKeyEnv;
-			const glmRead = glmHit === null
-				? Promise.resolve({ days: {}, tokens: 0, models: 0, error: cfg.glm.enabled ? { code: "NO_KEY", message: "credential " + cfg.glm.apiKeyEnvs.join(" / ") + " is not set" } : null })
-				: fetchGlmUsageByModel({ key: glmHit.value, host: GLM_HOSTS[cfg.glm.region], start: window.start, end: window.end }).then(
-					(data) => ({ days: glmUsageDays(data, data.startDate), tokens: data.totalTokens, models: data.models.length, fetchedAt: Date.now(), error: null }),
-					(error) => ({ days: {}, tokens: 0, models: 0, error: describeError(error) }),
-				);
-			const deepseekRead = platform === null
-				? Promise.resolve({ days: {}, tokens: 0, error: cfg.deepseekPlatform.enabled ? { code: "NO_TOKEN", message: "not signed in to DeepSeek and no Platform token" } : null })
-				: fetchDeepSeekUsage({ token: platform.token, header: platform.header, origin: platform.origin, start: window.startSec, end: window.endSec }).then(
-					(data) => ({ days: data.days, tokens: data.total, requests: data.requests, keys: data.keys.length, models: data.models, fetchedAt: Date.now(), error: null }),
-					(error) => ({ days: {}, tokens: 0, error: describeError(error) }),
-				);
-			const [glm, deepseek] = await Promise.all([glmRead, deepseekRead]);
-			const value = {
-				month: window.month,
-				start: window.start,
-				end: window.end,
-				days: mergeUsageDays(glm.days, deepseek.days),
-				providers: {
-					glm: { enabled: cfg.glm.enabled, configured: glmHit !== null, source: glmHit?.source ?? null, tokens: glm.tokens, models: glm.models, fetchedAt: glm.fetchedAt ?? null, error: glm.error },
-					deepseek: {
-						enabled: cfg.deepseekPlatform.enabled,
-						configured: platform !== null,
-						tokenSource: platform?.source ?? null,
-						ref: platform?.ref ?? cfg.deepseekPlatform.apiKeyEnv,
-						tokens: deepseek.tokens,
-						requests: deepseek.requests ?? 0,
-						keys: deepseek.keys ?? 0,
-						models: deepseek.models ?? [],
-						fetchedAt: deepseek.fetchedAt ?? null,
-						error: deepseek.error,
-					},
-				},
-				fetchedAt: Date.now(),
-			};
-			if (officialCache.size >= OFFICIAL_CACHE_LIMIT) officialCache.delete(officialCache.keys().next().value);
-			officialCache.set(window.month, { at: Date.now(), value });
+			// A reused reading resolves at once beside the console still being read.
+			const [glm, deepseek] = await Promise.all([
+				glmEntry !== null ? Promise.resolve(glmEntry.read) : readGlmConsole(window, glmHit),
+				deepseekEntry !== null ? Promise.resolve(deepseekEntry.read) : readDeepSeekConsole(window, platform),
+			]);
+			const at = Date.now();
+			if (entry === undefined && officialCache.size >= OFFICIAL_CACHE_LIMIT) officialCache.delete(officialCache.keys().next().value);
+			officialCache.set(window.month, {
+				glm: glmEntry ?? (keepable(glm.provider) ? { at, read: glm } : null),
+				deepseek: deepseekEntry ?? (keepable(deepseek.provider) ? { at, read: deepseek } : null),
+			});
 			store.markDirty();
-			return { ...value, cached: false };
+			return { ...officialValue(window, glm, deepseek, at), cached: false };
 		})();
 		officialInflight.set(window.month, run);
 		try {
