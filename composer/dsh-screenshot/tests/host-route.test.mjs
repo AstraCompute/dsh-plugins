@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -149,12 +150,73 @@ test("platform capabilities describe macOS, Windows, and Linux without touching 
 	assert.deepEqual(linux, { native: false, hide: false, mode: null, tool: null });
 });
 
+test("the native helper source keeps the PowerShell scripts' contracts", async () => {
+	const testing = await loadHost();
+	assert.equal(testing.NATIVE_HELPER_NAME, "dsh-screenshot-native.exe");
+	assert.match(testing.NATIVE_HELPER_SOURCE, /SetProcessDPIAware\(\)/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /CopyFromScreen\(bounds\.X, bounds\.Y, 0, 0, bitmap\.Size\)/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /ImageFormat\.Png/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /EnumWindows\(/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /FindMainWindow\(int pid\)/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /ShowWindow\(handle, 0\)/);
+	// A window hidden while maximized must come back maximized: SW_RESTORE alone would shrink it.
+	assert.match(testing.NATIVE_HELPER_SOURCE, /IsZoomed\(handle\) \? 3 : 9/);
+	assert.match(testing.NATIVE_HELPER_SOURCE, /SetForegroundWindow\(handle\)/);
+});
+
+test("on win32 the compiled helper is preferred over PowerShell and names its engine", async () => {
+	const testing = await loadHost();
+	const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+	const helper = "C:\\Users\\u\\AppData\\Local\\dsh-screenshot\\0123456789ab\\dsh-screenshot-native.exe";
+	const native = testing.platformCapabilities("win32", { exists: () => false, powerShell: () => powershell, helper: () => helper });
+	assert.equal(native.native, true);
+	assert.equal(native.hide, true);
+	assert.equal(native.mode, "fullscreen");
+	assert.equal(native.tool, helper);
+	assert.equal(native.engine, "native");
+	// Without a compiled helper the PowerShell path serves, and without either nothing does.
+	const fallback = testing.platformCapabilities("win32", { exists: () => false, powerShell: () => powershell, helper: () => null });
+	assert.equal(fallback.tool, powershell);
+	assert.equal(fallback.engine, "powershell");
+	const helperOnly = testing.platformCapabilities("win32", { exists: () => false, powerShell: () => null, helper: () => helper });
+	assert.equal(helperOnly.native, true);
+	assert.equal(helperOnly.engine, "native");
+	const neither = testing.platformCapabilities("win32", { exists: () => false, powerShell: () => null, helper: () => null });
+	assert.equal(neither.native, false);
+	assert.equal(neither.engine, null);
+});
+
+test("the helper cache lives under LOCALAPPDATA, keyed by the helper source", async () => {
+	const testing = await loadHost();
+	const previous = process.env.LOCALAPPDATA;
+	try {
+		process.env.LOCALAPPDATA = join(tmpdir(), "dsh-screenshot-localappdata");
+		const digest = createHash("sha256").update(testing.NATIVE_HELPER_SOURCE).digest("hex").slice(0, 12);
+		assert.equal(testing.helperCacheDir(), join(process.env.LOCALAPPDATA, "dsh-screenshot", digest));
+		delete process.env.LOCALAPPDATA;
+	assert.match(testing.helperCacheDir(), /[\\/]\.dsh-screenshot[\\/][0-9a-f]{12}$/);
+	} finally {
+		if (previous === undefined) delete process.env.LOCALAPPDATA;
+		else process.env.LOCALAPPDATA = previous;
+	}
+});
+
+test("csc candidates are the .NET Framework 4 compilers under %SystemRoot%, and exist on Windows", async () => {
+	const testing = await loadHost();
+	for (const candidate of testing.cscCandidates()) {
+		assert.match(candidate, /Microsoft\.NET[\\/]Framework(64)?[\\/]v4\.0\.30319[\\/]csc\.exe$/);
+	}
+	if (process.platform === "win32") assert.ok(testing.cscCandidates().length > 0, "Windows 10/11 ship the .NET Framework 4 compiler");
+});
+
 test("status reports the capture mode the client uses to crop", async () => {
 	const testing = await loadHost();
 	const response = await call(testing, { url: "/dsh-screenshot/status" });
 	assert.equal(response.status, 200);
 	assert.equal(response.body.mode, testing.capabilities().mode);
 	assert.equal(typeof response.body.tool, "string");
+	assert.ok(["native", "powershell", null].includes(response.body.engine), "status names the engine that serves captures");
+	if (response.body.engine === "native") assert.match(response.body.tool, /dsh-screenshot-native\.exe$/);
 });
 
 test("the Windows helper scripts stay complete and platform-correct", async () => {

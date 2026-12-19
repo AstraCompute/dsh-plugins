@@ -92,7 +92,7 @@ Windows 上没有 bash 时直接调用同一逻辑（`mount.sh` / `unmount.sh` �
 | 权限 | 屏幕录制 + 可能的自动化授权 | 无需任何系统权限 |
 | 高 DPI | 系统处理 | 脚本调用 `SetProcessDPIAware`，按物理像素抓取，避免模糊 |
 
-Windows 首次点击「截图」会启动一次 PowerShell（无窗口，约 0.5–1 秒），这是正常现象。企业环境若禁止脚本执行或杀软拦截 `powershell.exe`，会在输入框上方收到「截图失败：…」提示，请把提示原文反馈。
+Windows 上宿主半份激活时会用系统自带的 .NET Framework 编译器（`csc.exe`，Windows 10/11 都有）在后台把一个约 6 KB 的原生助手编译一次并缓存到 `%LOCALAPPDATA%\dsh-screenshot\`，之后每次截图约 1 秒（一台装了 Defender 的 Windows 11 上 `powershell.exe` 空启动就要 4–6 秒，这正是原生助手存在的原因）；没有编译器的机器自动回退 Windows PowerShell 5.1（功能相同，首次 5–8 秒）。企业环境若禁止编译、脚本执行或杀软拦截 `powershell.exe`，会在输入框上方收到「截图失败：…」提示，请把提示原文和 `/dsh-screenshot/status` 的返回反馈。
 
 ## 给测试者的 5 分钟验收清单
 

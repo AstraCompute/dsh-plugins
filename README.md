@@ -85,7 +85,7 @@ PATH 上没有 `npm` 时，脚本会改用 DSH 自带的 Node 运行时（`%DSH_
 
 使用 GitHub 加速器（Watt Toolkit / Steam++ 等做 TLS 拦截）的机器上，DSH 宿主里的 Node 不信任加速器的根证书，`dsh-github-explorer` 会报 `fetch failed`、插件管理器的 `github:` 安装也会失败：在仓库根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-steamtools-ca.ps1`（只导出加速器根证书并设置用户级 `NODE_EXTRA_CA_CERTS`），然后重启 Harness；详见该插件 README 的排障一节。
 
-`scripts/sync-plugin-branches.sh`、`scripts/verify-all.sh` 以及各插件里的 `.sh` 辅助脚本仍走 bash，需要 Git Bash 或 WSL。Windows 上测试会自动寻找 DSH 自带 runtime 的 Python（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，也从 `DSH_PRIMARY_RUNTIME` / `DSH_PYTHON` 取）；没有内置 runtime 时设置 `DSH_PYTHON` 指向一个带 `python-docx` / `python-pptx` / `openpyxl` / `pypdf` / `Pillow` 的 Python 即可。`dsh-screenshot` 的 Windows 截图走系统自带的 Windows PowerShell 5.1（无需另装组件）；「隐藏本窗口」需宿主进程能枚举到自己的顶层窗口。
+`scripts/sync-plugin-branches.sh`、`scripts/verify-all.sh` 以及各插件里的 `.sh` 辅助脚本仍走 bash，需要 Git Bash 或 WSL。Windows 上测试会自动寻找 DSH 自带 runtime 的 Python（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，也从 `DSH_PRIMARY_RUNTIME` / `DSH_PYTHON` 取）；没有内置 runtime 时设置 `DSH_PYTHON` 指向一个带 `python-docx` / `python-pptx` / `openpyxl` / `pypdf` / `Pillow` 的 Python 即可。`dsh-screenshot` 的 Windows 截图走宿主半份用系统自带 `csc.exe` 编译一次的原生助手（约 1 秒；没有 .NET Framework 编译器时回退系统自带的 Windows PowerShell 5.1，无需另装组件）；「隐藏本窗口」需宿主进程能枚举到自己的顶层窗口。
 
 Windows 上的其他入口：
 

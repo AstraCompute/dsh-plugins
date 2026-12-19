@@ -15,8 +15,9 @@
  * @module dsh-screenshot
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -48,6 +49,8 @@ const HIDE_SETTLE_MS = 320;
 const SHOW_ATTEMPTS = 3;
 /** Window hidden for the current capture; restore it by handle so another window of the same process is not picked. */
 let hiddenWindowHandle = null;
+/** Native helper lifecycle: "idle" until first use, "ready" with its path, or "failed" (PowerShell then serves). */
+const nativeHelper = { status: "idle", path: null, promise: null };
 /** Cross-origin guard header: a custom header forces a preflight, which this route never grants. */
 const GUARD_HEADER = "x-dsh-screenshot";
 /** Response header reporting whether the application was hidden for one capture. */
@@ -58,6 +61,23 @@ const MODE_HEADER = "x-dsh-screenshot-mode";
 const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"];
 /** Relative location of Windows PowerShell under %SystemRoot%. */
 const POWERSHELL_RELATIVE = join("System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+/**
+ * Native Windows helper. A fresh powershell.exe costs 4-6 s to start on some machines
+ * (Defender scans every launch), which is the whole perceived delay of a capture; a small
+ * .NET executable built once with the csc.exe every Windows 10/11 ships starts in under a
+ * second. The helper is compiled on first use, cached per user under %LOCALAPPDATA%, and
+ * PowerShell stays the fallback for machines without the .NET Framework compiler.
+ */
+const NATIVE_HELPER_NAME = "dsh-screenshot-native.exe";
+/** The .NET Framework 4 C# compiler: 64-bit first, then the 32-bit installation. */
+const CSC_RELATIVE = join("Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+const CSC_RELATIVE32 = join("Microsoft.NET", "Framework", "v4.0.30319", "csc.exe");
+const HELPER_COMPILE_TIMEOUT_MS = 60_000;
+/** A healthy helper answers in about a second; anything slower is a failure, not a wait. */
+const NATIVE_CAPTURE_TIMEOUT_MS = 30_000;
+const NATIVE_VISIBILITY_TIMEOUT_MS = 10_000;
+/** Longest a request waits for an in-progress compile before using PowerShell instead. */
+const HELPER_WAIT_MS = 10_000;
 /** Capture mode reported to the client: "interactive" cuts in the OS, "fullscreen" cuts in the page. */
 const MODE_INTERACTIVE = "interactive";
 const MODE_FULLSCREEN = "fullscreen";
@@ -152,6 +172,84 @@ if ($Action -eq "hide") { Write-Output ([string]$handle.ToInt64()) }
 elseif ([DshScreenshotWindow]::IsWindowVisible($handle)) { Write-Output "true" } else { Write-Output "false" }
 `;
 
+/**
+ * Source of the native helper (see NATIVE_HELPER_NAME). Same contracts as the two PowerShell
+ * scripts above, so the output parsing is shared:
+ *   capture <out.png>              -> prints "<width>x<height>", exit 0
+ *   window <appPid> hide            -> prints the hidden HWND, or "unknown"
+ *   window <appPid> show [hwnd]     -> restores (maximized stays maximized) and focuses, prints "true"/"false"
+ *   window <appPid> query [hwnd]    -> prints "true"/"false"
+ */
+const NATIVE_HELPER_SOURCE = `using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+public static class DshScreenshotNative
+{
+    delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    static IntPtr FindMainWindow(int pid)
+    {
+        IntPtr first = IntPtr.Zero, visible = IntPtr.Zero, titled = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr l)
+        {
+            uint owner;
+            GetWindowThreadProcessId(h, out owner);
+            if (owner != (uint)pid) return true;
+            if (GetWindow(h, 4) != IntPtr.Zero) return true;
+            if (first == IntPtr.Zero) first = h;
+            if (IsWindowVisible(h))
+            {
+                if (visible == IntPtr.Zero) visible = h;
+                if (GetWindowTextLength(h) > 0) { titled = h; return false; }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return titled != IntPtr.Zero ? titled : visible != IntPtr.Zero ? visible : first;
+    }
+
+    public static int Main(string[] args)
+    {
+        SetProcessDPIAware();
+        if (args.Length >= 2 && args[0] == "capture")
+        {
+            Rectangle bounds = SystemInformation.VirtualScreen;
+            using (Bitmap bitmap = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppRgb))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.CopyFromScreen(bounds.X, bounds.Y, 0, 0, bitmap.Size);
+                bitmap.Save(args[1], ImageFormat.Png);
+            }
+            Console.WriteLine(bounds.Width + "x" + bounds.Height);
+            return 0;
+        }
+        if (args.Length >= 3 && args[0] == "window")
+        {
+            int pid = int.Parse(args[1]);
+            string action = args[2];
+            IntPtr handle = args.Length >= 4 && args[3] != "0" ? new IntPtr(long.Parse(args[3])) : IntPtr.Zero;
+            if (handle == IntPtr.Zero) handle = FindMainWindow(pid);
+            if (handle == IntPtr.Zero) { Console.WriteLine("unknown"); return 0; }
+            if (action == "hide") { ShowWindow(handle, 0); Console.WriteLine(handle.ToInt64()); return 0; }
+            if (action == "show") { ShowWindow(handle, IsZoomed(handle) ? 3 : 9); SetForegroundWindow(handle); }
+            Console.WriteLine(IsWindowVisible(handle) ? "true" : "false");
+            return 0;
+        }
+        return 2;
+    }
+}
+`;
+
 /** Every candidate heartbeat location, so one denied path cannot hide a successful load. */
 function heartbeatPaths() {
 	const paths = [HEARTBEAT];
@@ -171,7 +269,8 @@ function writeHeartbeat() {
 		pid: process.pid,
 		platform: process.platform,
 		native: capabilities().native,
-		hide: hideSupported()
+		hide: hideSupported(),
+		engine: capabilities().engine ?? null
 	}, null, 2) + "\n";
 	const failures = [];
 	for (const path of heartbeatPaths()) {
@@ -183,6 +282,99 @@ function writeHeartbeat() {
 	}
 	if (failures.length > 0) console.error("[dsh-screenshot] heartbeat failures:", failures.join(" | "));
 	console.error("[dsh-screenshot] host half activated: pid=" + String(process.pid));
+}
+
+/** Every csc.exe under %SystemRoot% that exists on this machine, 64-bit first. */
+function cscCandidates() {
+	const root = process.env.SystemRoot ?? process.env.windir;
+	const list = [];
+	if (root !== undefined && root !== "") list.push(join(root, CSC_RELATIVE), join(root, CSC_RELATIVE32));
+	return list.filter((candidate) => existsSync(candidate));
+}
+
+/** Per-user cache directory of the helper, keyed by its source so an update rebuilds cleanly. */
+function helperCacheDir() {
+	const digest = createHash("sha256").update(NATIVE_HELPER_SOURCE).digest("hex").slice(0, 12);
+	const base = process.env.LOCALAPPDATA;
+	if (typeof base === "string" && base !== "") return join(base, "dsh-screenshot", digest);
+	return join(homedir(), ".dsh-screenshot", digest);
+}
+
+/** Compile the helper with the .NET Framework compiler into `dir`; resolves with the executable path. */
+async function compileNativeHelper(dir) {
+	const csc = cscCandidates()[0];
+	if (csc === undefined) throw new Error("csc.exe not found under %SystemRoot%\\Microsoft.NET\\Framework*\\v4.0.30319");
+	await mkdir(dir, { recursive: true });
+	const source = join(dir, "capture.cs");
+	const exe = join(dir, NATIVE_HELPER_NAME);
+	await writeFile(source, NATIVE_HELPER_SOURCE, "utf8");
+	await new Promise((resolve, reject) => {
+		execFile(csc, ["/nologo", "/target:exe", "/optimize+", "/out:" + exe, "/r:System.Drawing.dll", "/r:System.Windows.Forms.dll", source], { timeout: HELPER_COMPILE_TIMEOUT_MS, windowsHide: true, encoding: "utf8" }, (error, stdout, stderr) => {
+			if (error !== null && error !== undefined) {
+				const detail = typeof stderr === "string" && stderr.trim() !== "" ? stderr.trim() : error.message;
+				reject(new Error("csc failed: " + detail));
+				return;
+			}
+			resolve();
+		});
+	});
+	if (!existsSync(exe)) throw new Error("csc produced no executable at " + exe);
+	return exe;
+}
+
+/**
+ * Resolve the compiled helper, compiling it on first use; concurrent callers share one build.
+ * Resolves null when this Windows has no csc.exe, so the PowerShell path serves instead.
+ */
+function ensureNativeHelper() {
+	if (nativeHelper.status === "ready") return Promise.resolve(nativeHelper.path);
+	if (nativeHelper.status === "failed") return Promise.resolve(null);
+	if (nativeHelper.promise !== null) return nativeHelper.promise;
+	const dir = helperCacheDir();
+	const exe = join(dir, NATIVE_HELPER_NAME);
+	nativeHelper.promise = (async () => {
+		try {
+			if (!existsSync(exe)) await compileNativeHelper(dir);
+			nativeHelper.status = "ready";
+			nativeHelper.path = exe;
+			return exe;
+		} catch (error) {
+			console.error("[dsh-screenshot] native helper unavailable, using PowerShell:", error instanceof Error ? error.message : String(error));
+			nativeHelper.status = "failed";
+			nativeHelper.path = null;
+			return null;
+		} finally {
+			nativeHelper.promise = null;
+		}
+	})();
+	return nativeHelper.promise;
+}
+
+/** The helper once compiled, or null; the capability probe reads this without building. */
+function nativeHelperPath() {
+	return nativeHelper.status === "ready" ? nativeHelper.path : null;
+}
+
+/** A helper that failed at run time is dropped (and its cache removed) so later calls use PowerShell. */
+async function markNativeHelperFailed(reason) {
+	console.error("[dsh-screenshot] native helper failed, falling back to PowerShell:", reason instanceof Error ? reason.message : String(reason));
+	const exe = nativeHelper.path;
+	nativeHelper.status = "failed";
+	nativeHelper.path = null;
+	if (typeof exe === "string") await rm(exe, { force: true }).catch(() => {});
+}
+
+/** Run the compiled helper; resolves with its stdout, rejects on a spawn error or non-zero exit. */
+function runNativeHelper(args, timeoutMs) {
+	return new Promise((resolve, reject) => {
+		execFile(nativeHelper.path, args, { timeout: timeoutMs, windowsHide: true, encoding: "utf8" }, (error, stdout) => {
+			if (error !== null && error !== undefined) {
+				reject(error);
+				return;
+			}
+			resolve(typeof stdout === "string" ? stdout : "");
+		});
+	});
 }
 
 /** The Windows PowerShell executable, preferring the one under %SystemRoot%. */
@@ -199,17 +391,20 @@ function windowsPowerShell() {
  * Capabilities for one platform. Pure: the probe is injected so tests can describe
  * Windows, macOS, and Linux without touching the running host.
  * @param platform - Node platform string.
- * @param probe - existence check plus the PowerShell resolver.
+ * @param probe - existence check, the PowerShell resolver, and the compiled-helper path (win32 only).
  * @returns native/hide flags, the capture mode, and the tool that would run.
  */
-function platformCapabilities(platform, probe = { exists: existsSync, powerShell: windowsPowerShell }) {
+function platformCapabilities(platform, probe = { exists: existsSync, powerShell: windowsPowerShell, helper: nativeHelperPath }) {
 	if (platform === "darwin") {
 		const native = probe.exists(SCREENCAPTURE);
 		return { native, hide: probe.exists(OSASCRIPT), mode: native ? MODE_INTERACTIVE : null, tool: SCREENCAPTURE };
 	}
 	if (platform === "win32") {
-		const tool = probe.powerShell();
-		return { native: tool !== null, hide: tool !== null, mode: tool === null ? null : MODE_FULLSCREEN, tool };
+		const powerShell = probe.powerShell();
+		const helper = typeof probe.helper === "function" ? probe.helper() : null;
+		const tool = helper ?? powerShell;
+		const native = tool !== null;
+		return { native, hide: native, mode: native ? MODE_FULLSCREEN : null, tool, engine: helper !== null ? "native" : powerShell !== null ? "powershell" : null };
 	}
 	return { native: false, hide: false, mode: null, tool: null };
 }
@@ -288,15 +483,44 @@ function runPowerShellFile(scriptPath, args, timeoutMs) {
 	});
 }
 
-/** Capture the whole virtual desktop into one PNG file (Windows). */
+/**
+ * Capture the whole virtual desktop into one PNG file (Windows): the native helper when it
+ * is available (about a second), otherwise a fresh Windows PowerShell (several seconds).
+ */
 async function captureWindowsDesktop(file, dir) {
+	const helper = await Promise.race([ensureNativeHelper(), delay(HELPER_WAIT_MS).then(() => null)]);
+	if (helper !== null) {
+		try {
+			await runNativeHelper(["capture", file], NATIVE_CAPTURE_TIMEOUT_MS);
+			return;
+		} catch (error) {
+			await markNativeHelperFailed(error);
+		}
+	}
 	const script = await writeScript(dir, "capture.ps1", WINDOWS_CAPTURE_SCRIPT);
 	await runPowerShellFile(script, ["-Out", file], CAPTURE_TIMEOUT_MS);
 }
 
-/** Run one window-visibility action against the owning application pid (Windows). */
-async function runWindowsVisibility(scriptPath, action, extraArgs = []) {
-	const stdout = await runPowerShellFile(scriptPath, ["-AppPid", String(applicationPid()), "-Action", action, ...extraArgs], VISIBILITY_TIMEOUT_MS);
+/**
+ * Run one window-visibility action against the owning application pid (Windows) and
+ * return the helper's or script's stdout, which share one format.
+ * @param dir - per-call temp directory that receives the fallback PowerShell script.
+ * @param action - hide, show, or query.
+ * @param extraArgs - PowerShell-style extra arguments; `-WindowHandle <h>` maps to the helper's handle argument.
+ */
+async function runWindowsVisibility(dir, action, extraArgs = []) {
+	const pid = String(applicationPid());
+	if (nativeHelper.status === "ready") {
+		const handleArgs = extraArgs.length >= 2 && extraArgs[0] === "-WindowHandle" ? [extraArgs[1]] : [];
+		try {
+			const stdout = await runNativeHelper(["window", pid, action, ...handleArgs], NATIVE_VISIBILITY_TIMEOUT_MS);
+			return typeof stdout === "string" ? stdout : "";
+		} catch (error) {
+			await markNativeHelperFailed(error);
+		}
+	}
+	const script = await writeScript(dir, "window.ps1", WINDOWS_VISIBILITY_SCRIPT);
+	const stdout = await runPowerShellFile(script, ["-AppPid", pid, "-Action", action, ...extraArgs], VISIBILITY_TIMEOUT_MS);
 	return typeof stdout === "string" ? stdout : "";
 }
 
@@ -367,9 +591,8 @@ async function showViaAppKit() {
 async function hideApplicationWindows() {
 	const dir = await mkdtemp(join(tmpdir(), "dsh-screenshot-"));
 	try {
-		const script = await writeScript(dir, "window.ps1", WINDOWS_VISIBILITY_SCRIPT);
 		try {
-			const handle = parseWindowHandle(await runWindowsVisibility(script, "hide"));
+			const handle = parseWindowHandle(await runWindowsVisibility(dir, "hide"));
 			if (handle === null) return false;
 			hiddenWindowHandle = handle;
 		} catch (error) {
@@ -381,7 +604,7 @@ async function hideApplicationWindows() {
 		try {
 			// Query the same handle: once the main window is hidden, FindMainWindow
 			// could pick another (still visible) window of the same process.
-			return parseVisibility(await runWindowsVisibility(script, "query", ["-WindowHandle", String(hiddenWindowHandle)])) !== true;
+			return parseVisibility(await runWindowsVisibility(dir, "query", ["-WindowHandle", String(hiddenWindowHandle)])) !== true;
 		} catch (error) {
 			/* the hide was issued; assume it took so the finally block still restores the window */
 			return true;
@@ -395,16 +618,15 @@ async function hideApplicationWindows() {
 async function showApplicationWindows() {
 	const dir = await mkdtemp(join(tmpdir(), "dsh-screenshot-"));
 	try {
-		const script = await writeScript(dir, "window.ps1", WINDOWS_VISIBILITY_SCRIPT);
 		for (let attempt = 0; attempt < SHOW_ATTEMPTS; attempt += 1) {
 			const handleArgs = attempt === 0 && hiddenWindowHandle !== null ? ["-WindowHandle", String(hiddenWindowHandle)] : [];
 			try {
-				await runWindowsVisibility(script, "show", handleArgs);
+				await runWindowsVisibility(dir, "show", handleArgs);
 			} catch (error) {
 				/* fall through to the visibility query */
 			}
 			try {
-				if (parseVisibility(await runWindowsVisibility(script, "query", handleArgs)) === true) {
+				if (parseVisibility(await runWindowsVisibility(dir, "query", handleArgs)) === true) {
 					hiddenWindowHandle = null;
 					return true;
 				}
@@ -550,7 +772,8 @@ async function handleRequest(req, res) {
 			hide: caps.hide,
 			platform: process.platform,
 			tool: caps.tool,
-			mode: caps.mode
+			mode: caps.mode,
+			engine: caps.engine ?? null
 		});
 		return;
 	}
@@ -600,6 +823,14 @@ async function handleRequest(req, res) {
  */
 function apply(ctx) {
 	writeHeartbeat();
+	if (process.platform === "win32") {
+		// Build the native helper now, in the background, so the first capture does not wait
+		// for csc; a throwaway visibility query then lets Defender scan the fresh executable.
+		void ensureNativeHelper().then((exe) => {
+			if (exe === null) return undefined;
+			return runNativeHelper(["window", String(applicationPid()), "query"], NATIVE_VISIBILITY_TIMEOUT_MS).catch(() => {});
+		});
+	}
 	ctx.inject(["webServer"], (scope) => {
 		const webServer = scope.get("webServer");
 		if (webServer === undefined || webServer === null || typeof webServer.register !== "function") return;
@@ -633,6 +864,13 @@ const __testing = {
 	parseVisibility,
 	parseWindowHandle,
 	writeScript,
+	ensureNativeHelper,
+	helperCacheDir,
+	cscCandidates,
+	nativeHelperPath,
+	nativeHelper,
+	NATIVE_HELPER_NAME,
+	NATIVE_HELPER_SOURCE,
 	systemEventsTarget,
 	applicationPid,
 	originAllowed,

@@ -15,7 +15,7 @@
 | 路径 | 触发条件 | 交互 | 说明 |
 | --- | --- | --- | --- |
 | macOS 原生（默认） | macOS 且宿主半份已激活 | 系统十字光标：拖拽框选区域，按空格切换「窗口」模式，Esc 取消 | 宿主半份调用 /usr/sbin/screencapture -i，能截到应用窗口之外的内容 |
-| Windows 原生（默认） | Windows 且宿主半份已激活 | 抓图约 0.5–1 秒 → 裁剪层请求页面全屏，整张桌面铺满显示器（拖拽选区、Enter 完成、Esc 取消；全屏被拒绝时退回窗口内的裁剪层） | 宿主半份用 PowerShell + System.Drawing 抓整个虚拟桌面，PNG 回传后由页面裁剪 |
+| Windows 原生（默认） | Windows 且宿主半份已激活 | 抓图约 1 秒 → 裁剪层请求页面全屏，整张桌面铺满显示器（拖拽选区、Enter 完成、Esc 取消；全屏被拒绝时退回窗口内的裁剪层） | 宿主半份用编译一次的原生助手（没有 .NET 编译器时回退 PowerShell）+ System.Drawing 抓整个虚拟桌面，PNG 回传后由页面裁剪 |
 | 兜底 | 宿主路由不可用（Linux、宿主半份未激活） | 系统屏幕/窗口选择器 + 应用内裁剪层 | 浏览器半份调用 navigator.mediaDevices.getDisplayMedia |
 
 桌面壳未设置 setDisplayMediaRequestHandler，因此 Electron 下 getDisplayMedia 通常会被拒绝；
@@ -94,11 +94,16 @@ macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」�
 
 ## Windows 实现说明
 
-- **抓图**：`powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File capture.ps1 -Out <png>`，
-  脚本内 `SetProcessDPIAware` + `SystemInformation.VirtualScreen` + `Graphics.CopyFromScreen`，覆盖所有显示器。
+- **抓图**：宿主半份激活时在后台用系统自带的 .NET Framework 编译器（`%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`）
+  把一个约 6 KB 的助手 `dsh-screenshot-native.exe` 编译一次，缓存在 `%LOCALAPPDATA%\dsh-screenshot\<源码哈希>\`；每次抓图就是
+  `dsh-screenshot-native.exe capture <png>`（`SetProcessDPIAware` + `SystemInformation.VirtualScreen` + `Graphics.CopyFromScreen`，
+  覆盖所有显示器），实测约 0.9 秒。之所以不直接用 PowerShell：一台装了 Defender 的 Windows 11 上 `powershell.exe` 空启动就要 4–6 秒，
+  用户点「截图」到看见裁剪层几乎全在等它。机器上没有 csc.exe、或助手运行失败时，自动回退原来的
+  `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File capture.ps1 -Out <png>` 路径（功能相同，只是慢）。
 - **裁剪**：宿主返回整屏 PNG，浏览器半份用 `createImageBitmap` 解码后复用同一套裁剪层（拖拽、Enter、Esc）。裁剪层打开时请求 `document.documentElement.requestFullscreen()`，让整张桌面铺满显示器而不是缩进 Harness 窗口（窗口没最大化时差别很大）；全屏需要用户激活且宿主允许，被拒绝时静默退回窗口内裁剪。全屏下按 Esc 由 Chromium 先退出全屏，裁剪层把这次 `fullscreenchange` 当作取消；窗口尺寸变化时按图像坐标重算选区，不会重置已拖好的框。
-- **隐藏/恢复**：`user32.ShowWindow` + `IsWindowVisible`，每次操作一个短期 PowerShell 进程（超时 20 秒：每次都是新起的 powershell.exe，`Add-Type` 编译 C# 在 Windows 上要数秒、负载下更久；太短会让恢复步骤在窗口还藏着时就放弃）。
-- **失败语义**：PowerShell 缺失/被杀软拦截/执行策略拒绝时，路由返回 500，输入框上方显示「截图失败：<原文>」。
+- **隐藏/恢复**：`user32.ShowWindow` + `IsWindowVisible`，同一助手可执行文件的 `window <pid> hide|show|query [hwnd]`，每次约 0.35 秒
+  （超时 10 秒）；回退到 PowerShell 时每次操作一个短期进程（超时 20 秒：新起的 powershell.exe 加 `Add-Type` 编译 C# 要数秒，太短会让恢复步骤在窗口还藏着时就放弃）。
+- **失败语义**：助手运行失败（非零退出、被拦截）时会删掉缓存并改走 PowerShell；两者都不可用时路由返回 500，输入框上方显示「截图失败：<原文>」。
 - **不做的事**：不写注册表、不装服务、不申请任何权限；除了抓图瞬间的 PNG，不落任何文件到磁盘。
 
 ## 权限（首次使用）
@@ -118,7 +123,8 @@ macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」�
 
     curl -s http://127.0.0.1:<Harness web 端口>/dsh-screenshot/status
     # macOS  ：{"ok":true,"native":true,"hide":true,"platform":"darwin","tool":"/usr/sbin/screencapture","mode":"interactive"}
-    # Windows：{"ok":true,"native":true,"hide":true,"platform":"win32","tool":"...\\powershell.exe","mode":"fullscreen"}
+    # Windows：{"ok":true,"native":true,"hide":true,"platform":"win32","tool":"C:\\Users\\...\\dsh-screenshot-native.exe","mode":"fullscreen","engine":"native"}
+    #         没有编译器时 tool 是 powershell.exe、engine 是 "powershell"
 
 页面控制台（确认客户端半份已编入引导清单）：
 
@@ -138,7 +144,7 @@ macOS 首次使用可能弹出「DeepSeek Harness 想要控制 System Events」�
 | 截图是黑屏 | macOS 屏幕录制权限未授予（Windows 只在 DRM/UAC 安全桌面出现），见上一节 |
 | 选了「隐藏本窗口」但窗口没隐藏 | 提示「未能隐藏…」：macOS 是自动化与 AppKit 两条通道都被拒绝；Windows 是进程拿不到 MainWindowHandle。窗口仍会正常截图，只是包含本窗口 |
 | 截完窗口没自己回来 | 恢复最多重试 3 次；macOS 可点 Dock 图标，Windows 可点任务栏。请把现场（/status 返回、控制台报错）反馈 |
-| Windows 点「截图」约 1 秒没反应，随后报错 | PowerShell 被拦截/不可用：看提示原文（ENOENT / 执行策略 / 权限），确认 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` 存在 |
+| Windows 点「截图」后报错 | 看 `/dsh-screenshot/status` 的 `engine`：`powershell` 表示助手没编译出来（没有 csc.exe 或编译失败，见宿主日志 "native helper unavailable"）；提示原文为 ENOENT / 执行策略 / 权限时说明回退的 PowerShell 也被拦截，确认 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe` 可用。杀软首次扫描新编译的助手可能多花 1–2 秒，之后恢复约 1 秒 |
 | Windows 截图缺一块 / 坐标偏移 | 多显示器缩放比不同或 HDR：先把所有显示器调成同一缩放比再试，并反馈显示器布局 |
 | 提示「输入框当前不接受新附件」 | 正在发送中，或当前是子代理会话的输入框，稍后重试 |
 | 图片过大发送失败 | 走 Harness 原有接纳上限（单图默认 20MB、单条 200MB、单边 8192px），缩小选区即可 |
@@ -179,7 +185,7 @@ lib/entry.js 这层引导入口已经用 mtime 版本号隔离了「代码被改
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| GET /dsh-screenshot/status | 返回 { ok, native, hide, platform, tool, mode }，不触发任何截图；`hide` 决定菜单里是否出现「隐藏本窗口」条目；`mode` 决定客户端是否进裁剪层（interactive / fullscreen） |
+| GET /dsh-screenshot/status | 返回 { ok, native, hide, platform, tool, mode, engine }，不触发任何截图；`hide` 决定菜单里是否出现「隐藏本窗口」条目；`mode` 决定客户端是否进裁剪层（interactive / fullscreen）；Windows 上 `engine` 为 `native`（已编译助手，`tool` 是其路径）或 `powershell`（回退路径） |
 | POST /dsh-screenshot/native-region | 原生抓图；成功返回 image/png；用户取消返回 204；平台无原生路径（Linux）返回 501；缺少 x-dsh-screenshot: 1 请求头返回 400；附加 `?hide=1` 时先隐藏应用再截图 |
 | 响应头 x-dsh-screenshot-hidden | `ok`（已隐藏）/ `failed`（请求隐藏但失败，窗口仍可见）/ `off`（未请求隐藏） |
 | 响应头 x-dsh-screenshot-mode | `interactive`（系统层框选，图已是最终区域）/ `fullscreen`（整屏图，客户端还要裁剪） |
