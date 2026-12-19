@@ -75,11 +75,15 @@ scripts/verify-all.sh             # 结构校验（bundle 必需文件）+ 逐�
 scripts/sync-plugin-branches.sh   # main 有改动后，重新生成并推送全部插件分支
 ```
 
-**Windows**（PowerShell 5.1 及以上）：
+**Windows**（PowerShell 5.1 及以上；客户端默认执行策略是 Restricted，所以命令里带 `-ExecutionPolicy Bypass`，只作用于这一次进程，不改系统设置）：
 
 ```powershell
-powershell -NoProfile -File scripts/verify-all.ps1   # 等价于 verify-all.sh：结构校验 + 逐插件 npm test
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-all.ps1   # 等价于 verify-all.sh：结构校验 + 逐插件 npm test
 ```
+
+PATH 上没有 `npm` 时，脚本会改用 DSH 自带的 Node 运行时（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe`，也从 `DSH_PRIMARY_RUNTIME` 取）直接执行各插件的 `test` 脚本——装了 Desktop 的 Windows 机器不需要另装 Node.js。Windows 上首次 `powershell.exe` 启动加 `Add-Type` 编译要 7–9 秒、内置 Python 冷导入要 3–9 秒（Defender 扫描），所以 `dsh-screenshot` 的 Windows 契约测试和 `dsh-file-edit-mode` 的 Python 探测超时按 Windows 放宽了。
+
+使用 GitHub 加速器（Watt Toolkit / Steam++ 等做 TLS 拦截）的机器上，DSH 宿主里的 Node 不信任加速器的根证书，`dsh-github-explorer` 会报 `fetch failed`、插件管理器的 `github:` 安装也会失败：在仓库根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-steamtools-ca.ps1`（只导出加速器根证书并设置用户级 `NODE_EXTRA_CA_CERTS`），然后重启 Harness；详见该插件 README 的排障一节。
 
 `scripts/sync-plugin-branches.sh`、`scripts/verify-all.sh` 以及各插件里的 `.sh` 辅助脚本仍走 bash，需要 Git Bash 或 WSL。Windows 上测试会自动寻找 DSH 自带 runtime 的 Python（`%DSH_HOME%\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`，也从 `DSH_PRIMARY_RUNTIME` / `DSH_PYTHON` 取）；没有内置 runtime 时设置 `DSH_PYTHON` 指向一个带 `python-docx` / `python-pptx` / `openpyxl` / `pypdf` / `Pillow` 的 Python 即可。`dsh-screenshot` 的 Windows 截图走系统自带的 Windows PowerShell 5.1（无需另装组件）；「隐藏本窗口」需宿主进程能枚举到自己的顶层窗口。
 

@@ -14,7 +14,19 @@ Set-Location -LiteralPath $root
 
 $npm = (Get-Command npm.cmd -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $npm) { $npm = (Get-Command npm -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
-if (-not $npm) { Write-Host 'FAIL: npm was not found on PATH'; exit 1 }
+# 没有 npm 时改用 DSH 自带的 Node 运行时直接跑各插件的 test 脚本（Desktop 用户的机器上通常只有这一份 Node）。
+$node = $null
+if (-not $npm) {
+    $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
+    $runtimeRoots = @($env:DSH_PRIMARY_RUNTIME, (Join-Path $dshHome 'dsh-runtimes\dsh-primary-runtime')) | Where-Object { $_ } | Select-Object -Unique
+    foreach ($root in $runtimeRoots) {
+        $candidate = Join-Path $root 'dependencies\node\bin\node.exe'
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { $node = $candidate; break }
+    }
+    if (-not $node) { Write-Host 'FAIL: neither npm nor the DSH bundled Node was found (set DSH_PRIMARY_RUNTIME or install Node.js)'; exit 1 }
+    Write-Host "npm not found on PATH; using the DSH bundled Node: $node"
+    $env:PATH = (Split-Path -Parent $node) + ';' + $env:PATH
+}
 
 $failed = $false
 foreach ($category in 'presets', 'composer', 'teams') {
@@ -55,7 +67,14 @@ foreach ($category in 'presets', 'composer', 'teams') {
             try {
                 # Windows PowerShell 5.1 turns native stderr into error records; merge and
                 # decide by the exit code, like the bash original (`npm test --silent`).
-                $output = & $npm test --silent 2>&1 | Out-String
+                if ($npm) {
+                    $output = & $npm test --silent 2>&1 | Out-String
+                }
+                else {
+                    # Bundled-Node path: run the package's own test script through cmd.exe, which
+                    # hands globs such as test/*.test.mjs to `node --test` unexpanded (Node >= 21).
+                    $output = & cmd.exe /c ([string]$manifest.scripts.test) 2>&1 | Out-String
+                }
                 $code = $LASTEXITCODE
             }
             finally {
