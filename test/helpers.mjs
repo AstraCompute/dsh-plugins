@@ -20,12 +20,20 @@ export function findPython() {
     if (process.platform !== 'win32') candidates.push(path.join(root, 'dependencies', 'python', 'bin', 'python'));
   }
   candidates.push(process.platform === 'win32' ? 'python' : 'python3', 'python');
+  // A cold CPython start on Windows imports these five libraries in 3-9 s (Defender scans every
+  // module and the first run compiles .pyc), and several test files probe in parallel under load,
+  // so the probe gets a Windows-sized budget instead of reporting a false negative.
+  const probeTimeoutMs = process.platform === 'win32' ? 60_000 : 20_000;
+  const tried = [];
   for (const candidate of candidates) {
     if (!candidate) continue;
-    const probe = runSync(candidate, ['-c', 'import docx, pptx, openpyxl, pypdf, PIL'], { timeout: 20_000 });
+    const probe = runSync(candidate, ['-c', 'import docx, pptx, openpyxl, pypdf, PIL'], { timeout: probeTimeoutMs });
     if (probe.status === 0) return candidate;
+    const why = probe.error ? probe.error.code : `exit ${probe.status}`;
+    const detail = (probe.stderr || '').trim().split('\n')[0] ?? '';
+    tried.push(`${candidate}: ${why}${detail ? ` (${detail.slice(0, 120)})` : ''}`);
   }
-  throw new Error('No Python interpreter with python-docx/python-pptx/openpyxl/pypdf/Pillow found for tests');
+  throw new Error(`No Python interpreter with python-docx/python-pptx/openpyxl/pypdf/Pillow found for tests. Tried:\n${tried.join('\n')}`);
 }
 
 export function hasCommand(command) {
