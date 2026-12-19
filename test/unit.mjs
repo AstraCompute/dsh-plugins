@@ -1052,3 +1052,174 @@ test("officialUsage through the route: both consoles in parallel, DSH's DeepSeek
 		fs.rmSync(root, { recursive: true, force: true });
 	}
 });
+
+/**
+ * The officialUsage route over Host services whose readiness the test flips:
+ * DSH brings the credentials and DeepSeek-account services up after plugins,
+ * so `state.ready` starts false — what the first panel read sees at boot.
+ */
+async function officialRouteHarness() {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "usage-meter-official-race-"));
+	const saved = { home: process.env.DSH_HOME, fetch: globalThis.fetch };
+	// The launching environment is the last credential fallback; keep it out.
+	const envNames = ["ZAI_CODING_CN_API_KEY", "ZAI_API_KEY", "DEEPSEEK_USER_TOKEN"];
+	for (const name of envNames) {
+		saved[name] = process.env[name];
+		delete process.env[name];
+	}
+	process.env.DSH_HOME = root;
+	const { apply } = await import("../index.js");
+	const { EventEmitter } = await import("node:events");
+	const state = {
+		ready: false,
+		glmDown: false,
+		session: { token: "acct-token", origin: "https://platform.deepseek.com" },
+		creds: new Map([["ZAI_CODING_CN_API_KEY", "glm-raw-key"]]),
+	};
+	const calls = [];
+	const glmBody = { code: 200, data: { summary: {}, modelUsage: { modelDataList: [{ modelCode: "glm-5.4", modelName: "GLM-5.4", uncachedInputTokensUsage: ["100"], cachedInputTokensUsage: ["900"], outputTokensUsage: ["50"], totalTokensUsage: ["1050"], totalCreditsUsage: ["1"] }] } } };
+	globalThis.fetch = async (url) => {
+		calls.push(String(url));
+		if (state.glmDown && String(url).includes("credit-usage/usage-detail")) throw Object.assign(new Error("HTTP 500"), { code: "HTTP_500", status: 500 });
+		const json = (body) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+		if (String(url).includes("platform.deepseek.com/api/v0/usage/by_api_key/amount")) return json(deepSeekAmountFixture(Number(new URL(url).searchParams.get("start"))));
+		if (String(url).includes("credit-usage/usage-detail")) return json(glmBody);
+		return json({});
+	};
+	let route;
+	const ctx = {
+		effect(fn) { return fn(); },
+		on() { return () => {}; },
+		get(name) {
+			if (!state.ready) return undefined;
+			if (name === "credentials") return { resolve: async (ref) => (state.creds.has(ref) ? { value: state.creds.get(ref), source: "credential" } : undefined) };
+			if (name === "deepseekAccount") return { getPlatformSession: async () => state.session };
+			return undefined;
+		},
+		inject(names, callback) {
+			if (names.includes("webServer")) callback({ effect: (fn) => fn(), webServer: { register: (r) => { route = r; return () => {}; } } });
+		},
+		sessions: { list: () => [], get: () => undefined },
+	};
+	apply(ctx, { stateFile: "state.json" });
+	const post = async (body) => {
+		const request = new EventEmitter();
+		request.method = "POST";
+		request.headers = { "content-type": "application/json", origin: "http://127.0.0.1:3080", host: "127.0.0.1:3080" };
+		let settle;
+		const settled = new Promise((resolve) => { settle = resolve; });
+		const response = { status: 0, body: "", writeHead(status) { this.status = status; }, end(text) { this.body = text; settle(); } };
+		route.handler(request, response);
+		request.emit("data", JSON.stringify(body));
+		request.emit("end");
+		await Promise.race([settled, new Promise((_, reject) => setTimeout(() => reject(new Error("route did not answer")), 5_000).unref?.())]);
+		return { status: response.status, body: response.body === "" ? null : JSON.parse(response.body) };
+	};
+	const count = (marker) => calls.filter((url) => url.includes(marker)).length;
+	return {
+		state,
+		post,
+		glmCalls: () => count("credit-usage/usage-detail"),
+		deepseekCalls: () => count("by_api_key/amount"),
+		restore() {
+			globalThis.fetch = saved.fetch;
+			if (saved.home === undefined) delete process.env.DSH_HOME;
+			else process.env.DSH_HOME = saved.home;
+			for (const name of envNames) {
+				if (saved[name] === undefined) delete process.env[name];
+				else process.env[name] = saved[name];
+			}
+			fs.rmSync(root, { recursive: true, force: true });
+		},
+	};
+}
+
+test("officialUsage at boot: a credential the Host services have not delivered yet is not a reading, so the next read retries it instead of serving a ten-minute \"not configured\"", async () => {
+	const h = await officialRouteHarness();
+	try {
+		const boot = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(boot.status, 200, boot.body?.error?.message);
+		assert.equal(boot.body.value.providers.glm.configured, false);
+		assert.equal(boot.body.value.providers.glm.error.code, "NO_KEY");
+		assert.equal(boot.body.value.providers.deepseek.configured, false);
+		assert.equal(boot.body.value.providers.deepseek.error.code, "NO_TOKEN");
+		assert.deepEqual(boot.body.value.days, {});
+		assert.equal(h.glmCalls() + h.deepseekCalls(), 0, "nothing is asked of the consoles without a credential");
+
+		h.state.ready = true; // the credentials and account services come up
+		const retried = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(retried.body.value.cached, false, "the boot-time verdict is not served as a cache hit");
+		assert.equal(retried.body.value.providers.glm.configured, true);
+		assert.equal(retried.body.value.providers.deepseek.configured, true);
+		assert.equal(retried.body.value.providers.deepseek.tokenSource, "account");
+		assert.equal(h.glmCalls(), 1);
+		assert.equal(h.deepseekCalls(), 1);
+		assert.deepEqual(Object.keys(retried.body.value.days["2026-12-01"]).sort(), ["deepseek/deepseek-flash", "glm/glm-5.4"]);
+
+		const warm = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(warm.body.value.cached, true, "real readings are still cached per month");
+		assert.equal(h.glmCalls(), 1);
+		assert.equal(h.deepseekCalls(), 1);
+	} finally {
+		h.restore();
+	}
+});
+
+test("officialUsage retries only the provider whose credential was missing, reuses the other provider's fresh reading, and reports cached only when nothing was read", async () => {
+	const h = await officialRouteHarness();
+	try {
+		h.state.ready = true;
+		h.state.session = null; // not signed in to DeepSeek and no pasted token
+		const first = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(first.body.value.cached, false);
+		assert.equal(first.body.value.providers.glm.configured, true);
+		assert.equal(first.body.value.providers.deepseek.configured, false);
+		assert.equal(h.glmCalls(), 1);
+		assert.equal(h.deepseekCalls(), 0);
+
+		h.state.session = { token: "acct-token", origin: "https://platform.deepseek.com" }; // signed in since
+		const second = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(second.body.value.cached, false, "a provider was read, so the answer is not a cache hit");
+		assert.equal(second.body.value.providers.deepseek.configured, true);
+		assert.equal(h.glmCalls(), 1, "GLM's fresh reading is reused");
+		assert.equal(h.deepseekCalls(), 1);
+		assert.deepEqual(Object.keys(second.body.value.days["2026-12-01"]).sort(), ["deepseek/deepseek-flash", "glm/glm-5.4"]);
+
+		const third = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(third.body.value.cached, true);
+		assert.equal(h.glmCalls(), 1);
+		assert.equal(h.deepseekCalls(), 1);
+
+		const forced = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		assert.equal(forced.body.value.cached, false);
+		assert.equal(h.glmCalls(), 2);
+		assert.equal(h.deepseekCalls(), 2);
+	} finally {
+		h.restore();
+	}
+});
+
+test("officialUsage keeps a console's error as a reading for the TTL: a failing console is re-asked after the TTL or on force, not on every call", async () => {
+	const h = await officialRouteHarness();
+	try {
+		h.state.ready = true;
+		const first = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(first.body.value.cached, false);
+		h.state.glmDown = true;
+		const forced = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12", force: true });
+		assert.equal(forced.body.value.cached, false);
+		assert.equal(forced.body.value.providers.glm.error.code, "HTTP_500");
+		assert.equal(forced.body.value.providers.glm.configured, true);
+		assert.equal(forced.body.value.providers.deepseek.configured, true, "the other console still shows its numbers");
+		assert.equal(h.glmCalls(), 2);
+		assert.equal(h.deepseekCalls(), 2);
+
+		const again = await h.post({ action: "officialUsage", sessionId: "s1", month: "2026-12" });
+		assert.equal(again.body.value.cached, true, "an error is a reading, served from the cache within the TTL");
+		assert.equal(again.body.value.providers.glm.error.code, "HTTP_500");
+		assert.equal(h.glmCalls(), 2, "the failing console is not asked again");
+		assert.equal(h.deepseekCalls(), 2);
+	} finally {
+		h.restore();
+	}
+});
