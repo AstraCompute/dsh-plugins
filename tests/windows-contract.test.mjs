@@ -38,13 +38,15 @@ test("the host reports the Windows capability contract", async () => {
 	assert.equal(probe.status.body.native, true);
 	assert.equal(probe.status.body.hide, true);
 	assert.equal(probe.status.body.mode, "fullscreen");
-	assert.match(probe.status.body.tool, /powershell(\.exe)?$/);
+	// The capture engine is the compiled helper when one is ready, otherwise PowerShell.
+	assert.ok(["native", "powershell"].includes(probe.status.body.engine), "status names the capture engine");
+	assert.match(probe.status.body.tool, /(powershell(\.exe)?|dsh-screenshot-native\.exe)$/);
 });
 
 test("the capture route takes the Windows branch instead of the unsupported guard", async () => {
 	const probe = await runProbe();
 	if (probe.capture.status === 200) {
-		// On a real Windows host PowerShell exists, so the probe's capture really succeeds.
+		// On a real Windows host the helper (or PowerShell) exists, so the probe's capture really succeeds.
 		assert.match(probe.capture.headers["content-type"], /^image\/png/);
 		assert.ok(probe.capture.bytes > 0, "the Windows capture must return the PNG bytes");
 		assert.equal(probe.capture.headers["x-dsh-screenshot-mode"], "fullscreen");
