@@ -63,13 +63,14 @@ node -e "fetch('https://api.github.com/').then(r=>console.log(r.status)).catch(e
 # 打印 UNABLE_TO_VERIFY_LEAF_SIGNATURE 即证书问题
 ```
 
-修复：把拦截者的根证书导出成 PEM，用 `NODE_EXTRA_CA_CERTS` 告诉 Node 信任它（用户级环境变量，重启 DeepSeek Harness 后 Electron → host 原样继承）。Watt Toolkit 的情况一条命令即可：
+修复：把拦截者的根证书导出成 PEM，用 `NODE_EXTRA_CA_CERTS` 告诉 Node 信任它（用户级环境变量，重启 DeepSeek Harness 后 Electron → host 原样继承）。仓库自带脚本 `scripts\export-steamtools-ca.ps1`（在仓库根目录运行；只导出匹配的根证书为 PEM 并设置该用户级变量，不碰系统证书 store）：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "$env:USERPROFILE\.dsh\export-steamtools-ca.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-steamtools-ca.ps1
+# 其他加速器按 Subject 指定：-SubjectLike '*Clash*'；只导出不设变量：-NoSetx -OutPath <pem>
 ```
 
-然后完全退出并重新启动 DeepSeek Harness。Watt Toolkit 更新证书后重跑同一命令。另一条路是用户级 `NODE_OPTIONS=--use-system-ca`（Node ≥ 22.15，随 store 自动轮换），但它对机器上所有 Node 进程生效，旧版 Node 的子进程会因此起不来，一般不推荐。
+然后完全退出并重新启动 DeepSeek Harness。Watt Toolkit 更新证书后重跑同一命令。只通过插件仓库安装（没克隆仓库）时，把脚本里的三步手动做一遍即可：从 `Cert:\LocalMachine\Root` 导出 Subject 含 `SteamTools` 的证书为 Base64 PEM，再 `setx NODE_EXTRA_CA_CERTS <pem 路径>`。另一条路是用户级 `NODE_OPTIONS=--use-system-ca`（Node ≥ 22.15，随 store 自动轮换），但它对机器上所有 Node 进程生效，旧版 Node 的子进程会因此起不来，一般不推荐。
 
 ## 开发
 

@@ -22,9 +22,9 @@ description: 文件编辑工作流：创建或修改 Word(docx)、PowerPoint(ppt
 | `latex_build` | 编译 `.tex` 为 PDF，解析错误、未定义引用/文献、缺字、overfull/underfull | 失败时 `pdfPath=null`，不会把旧 PDF 当成功 |
 | `pdf_edit` | PDF 页级操作：merge/extract/rotate/encrypt/decrypt/metadata/compress | 不覆盖输入；写完后自动做结构校验 |
 | `document_render` | 把 Office/PDF 的页、幻灯片或工作表区域渲染成可看的图片 | 参数是 `input`（不是 path）；xlsx 用 `sheet`+`range` |
-| `document_convert` | Office 格式互转/导出 PDF/txt/csv | 返回临时文件，立刻用 shell `cp` 到目标路径 |
+| `document_convert` | Office 格式互转/导出 PDF/txt/csv | 返回临时文件，立刻用 shell 复制到目标路径（bash `cp` / pwsh `Copy-Item`） |
 | `document_recalculate` | 重算 xls/xlsx/ods 公式 | 返回临时文件，复制后作为最终工作簿再验证 |
-| bash | 运行 Python 脚本、复制文件、检查 | 所有 Python 用内置解释器 |
+| shell（bash；Windows 下是 pwsh，`tool-bash` 被禁用） | 运行 Python 脚本、复制文件、检查 | 所有 Python 用内置解释器；路径加引号，pwsh 里用 `& <python.exe>` 调用 |
 
 旧版 `.doc/.ppt/.xls` 无法用 python-docx/python-pptx/openpyxl 打开，先 `document_convert` 转成新格式。PDF 不能用 `document_convert` 转换；它只做渲染（`document_render`）。
 
@@ -70,7 +70,7 @@ description: 文件编辑工作流：创建或修改 Word(docx)、PowerPoint(ppt
 - `document_render` 不可用或报 `MODEL_DOES_NOT_SUPPORT_IMAGES`：明确说明当前模型不支持读图，视觉检查未完成；改用结构校验与文本抽取，并建议用户人工渲染查看，不能宣称版面没问题。
 - 无 LibreOffice/Office Kit 服务：`document_*` 会报不可用；不要改用系统 soffice 冒充工具结果，按错误提示告知用户或稍后重试。
 - LaTeX 缺引擎或文献工具：换已安装引擎，或如实告知需要安装；禁止伪造 PDF。
-- `pdf_edit` 找不到带 pypdf 的 Python：按 `load_workspace_dependencies` 返回的 Python 路径，用 bash 写等效的 pypdf 脚本完成操作，或如实说明限制。
+- `pdf_edit` 找不到带 pypdf 的 Python：按 `load_workspace_dependencies` 返回的 Python 路径，用 shell（bash 或 pwsh）写等效的 pypdf 脚本完成操作，或如实说明限制。
 - 加密、扫描件、损坏文件：说明限制（必要时用 `pdf_edit decrypt` 到副本再验），不绕过密码、不修改用户原件。
 
 参考文档：`references/docx.md`、`references/pptx.md`、`references/xlsx.md`、`references/pdf.md`、`references/latex.md`、`references/qa-checklist.md`。

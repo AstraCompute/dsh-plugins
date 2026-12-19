@@ -123,7 +123,7 @@ TDD 适用边界：新功能、可稳定描述的行为、bug 复现，先写失
 - UI 验证：若 `layout_audit` 可用（需单独安装 `dsh-layout-guard`）则用它（可加 `layout_assert` 断言不溢出、零重叠、包含在容器内），以真实渲染结果为准；不可用时说明“未安装布局验证工具”并请求安装，禁止伪造 PASS。几何回归可用 `layout_snapshot` / `layout_diff`。
 - 仓库前提：workspace 根可能不是 git 仓库，阶段 0 要显式声明；需要 Git 时在用户指定目录初始化，不悄悄 `git init` 整个 workspace。
 - 环境降级：`plugin_manager` 需要 profileContext 与 danger-full-access/审批；headless/低权限不可用时只做静态核对并说明。`gh` 未安装/未登录时输出本地 commit hash 与手工 PR 步骤，禁止伪造 PR。
-- Windows：命令按 bash 写；Windows 上 `tool-pwsh` 生效，按 `references/git-github.md` 的 pwsh 转换或使用 Git Bash/WSL。
+- Windows：`tool-bash` 禁用、`tool-pwsh` 生效；上面速查与阶段 6/7 的 pwsh 版本见 `references/git-github.md` §4。
 - 回归：安装前后对比 `list_plugins`/`list_bundles`，确认既有 preset（standard/ptc/minimal/cordis 等）行仍在、既有插件 enabled 状态未变；已有会话保持原 plugin revision，验证必须新建会话。
 
 ## 8. 反模式清单

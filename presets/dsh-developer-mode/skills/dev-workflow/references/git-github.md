@@ -105,20 +105,31 @@ PR 正文是“四段 + 摘要内关联 issue”；不与最终交付报告（`r
 
 ## 4. Windows（pwsh）注意
 
-本技能的命令按 bash 写。Windows 上 `tool-bash` 被禁用、`tool-pwsh` 启用，`head`、heredoc、`/tmp` 等不可用；按下面方式转换，或明确使用 Git Bash/WSL：
+本技能的命令按 bash 写。Windows 上 `tool-bash` 被禁用、`tool-pwsh` 启用，`head`、heredoc、`/tmp`、`2>/dev/null`、`||`、`$?` 等不可用；按下面方式转换，或明确使用 Git Bash/WSL。
+
+SKILL「阶段命令速查」里阶段 0 / 1 / 3 的 pwsh 版本：
 
 ```powershell
-git status --short
-git diff --cached --check
-git diff --stat
-# PR 正文用 here-string 写临时文件
+Get-Location; git rev-parse --show-toplevel 2>$null; if ($LASTEXITCODE -ne 0) { 'NOT-A-GIT-REPO' }; git status --short --branch; gh auth status   # 0 接入
+rg -n "<keyword>" -g '!node_modules' -g '!dist' | Select-Object -First 40   # 1 探索
+git switch -c feat/<scope>-<slug>; <related-test>; "exit=$LASTEXITCODE"   # 3 开发（仅 git 仓库）
+```
+
+阶段 6 / 7（提交、PR）的 pwsh 版本：
+
+```powershell
+git add -p; git diff --cached --check; git diff --cached --stat
+# PR 正文用 here-string 写临时文件（没有 heredoc）
 @'
 ## 摘要
 ...
 '@ | Set-Content -Encoding utf8 pr-body.md
 gh pr create --title "feat(scope): ..." --body-file pr-body.md
 if ($LASTEXITCODE -ne 0) { Write-Error "gh pr create failed: $LASTEXITCODE" }
+Remove-Item pr-body.md
 ```
+
+对照表：`cmd || fallback` → `cmd; if ($LASTEXITCODE -ne 0) { fallback }`；`2>/dev/null` → `2>$null`；`head -n` → `Select-Object -First n`；`$?` → `$LASTEXITCODE`（仅原生命令）；临时文件放 `$env:TEMP`，用完删除。
 
 ## 参考来源
 
