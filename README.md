@@ -101,7 +101,7 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 - **push/PR 需明确同意**：persona 与 SKILL 都要求普通 push、创建 PR 前获得用户同意；用户只要本地修改时跳过阶段 7；
 - **gh 前置**：阶段 7 需要 `gh` 已安装并登录；多账号时不要裸跑 `gh auth switch`（双账号会自动切到另一个），需要切换时先确认账号。gh 缺失/未登录时输出本地 commit hash + 手工步骤，禁止伪造 PR；
 - **非 git 工作区**：阶段 0 先探测；非 git 时询问用户是否初始化或跳过 Git/GitHub 阶段，禁止悄悄 `git init`；
-- **Windows**：技能命令按 bash 写；Windows 上 `tool-pwsh` 生效，`head`/heredoc/`/tmp` 不可用，按 `references/git-github.md` 的 pwsh 转换或使用 Git Bash/WSL；
+- **Windows**：技能命令按 bash 写；Windows 上 `tool-pwsh` 生效，`head`/heredoc/`/tmp`/`2>/dev/null`/`||` 不可用，阶段速查与阶段 6/7 的 pwsh 版本见 `references/git-github.md` §4，或使用 Git Bash/WSL；
 - **外部技能可选**：persona 提到的 `tdd`/`code-review`/`diagnosing-bugs`/`setup-pre-commit`/`pr` 不随本 bundle 分发；缺失时跳过并在交付说明，不要卡住；
 - **plugin_manager 前置**：需要 profileContext 与 danger-full-access/审批；headless/SDK 或低权限会话不可用时只做静态核对并说明；
 - **流程是约束不是保证**：persona 与技能提高遵循概率，不替代人工 review；高风险/破坏性操作仍要求用户确认；
