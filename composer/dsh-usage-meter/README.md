@@ -102,7 +102,7 @@ Host 端 HTTP 路由通过 `ctx.inject(["webServer"], scope => scope.effect(() =
 - 滚动区的 `padding-inline-end` 与宽度拖拽手柄都读这个变量，所以手柄位置和拖拽换算自动同步，面板移动时沿用官方的 0.16s 过渡。
 - **gate 必须用 `aside[data-session-panel=docked]`**：`pinned` 或 probe 的 reserve 标记在面板未显示时（窄窗口 / overlay / hidden）也存在，若按它们 gate，会在没有面板时白挤 348px。
 - 嵌入选型（`data-conversation-variant=embedded`）显式排除。
-- 默认尺寸保持舒适（日历格最大 42px、环形 58px、图例 18px 行高；脚注单行、窄容器下隐藏色阶刻度）。面板被压矮到内容溢出时（输入框多行 / 附件 / 队列或提示出现会抬高 `--dsh-composer-height`）自动降两档紧凑：**1 档**（日历 262px、环形 46px、图例 16/11px，内容约 794px），仍放不下才到**2 档**（日历 170px、环形 34px，内容约 693px）。降档只在实测放得下时才尝试，避免抖动；`ResizeObserver` + `requestAnimationFrame` + 1.5s 轮询保证升降及时。实测：可用 850px → 1 档放得下；可用 700px → 2 档放得下；恢复空间后自动回到默认尺寸。
+- 默认尺寸保持舒适（日历格最大 42px、环形 58px、图例 18px 行高；脚注单行、窄容器下隐藏色阶刻度）。面板被压矮到内容溢出时（输入框多行 / 附件 / 队列或提示出现会抬高 `--dsh-composer-height`）自动降两档紧凑：**1 档**（日历 262px、环形 46px、图例 16/11px，内容约 794px），仍放不下才到**2 档**——每日用量分区**只保留日历**：日历维持 1 档的 262px（不再缩到 170px），月份导航 / 来源切换 / 汇总行 / 官网状态行 / 环形图例 / 连续天数脚注全部隐藏，读数错误仍然显示；套餐分区沿用紧凑行高。降档只在实测放得下时才尝试，避免抖动；`ResizeObserver` + `requestAnimationFrame` + 1.5s 轮询保证升降及时。harness 实测：可用 700px → 2 档放得下（每日用量分区 397px → 203px）；可用 600px → 2 档仍放得下（原 2 档在此溢出 56px）；恢复空间后自动回到默认尺寸。
 - 复现与验证：`node test/browser/center-check.mjs` 生成最小布局页（官方 `.kiGsTW_body` 变量规则 + docked 面板 + 本插件 CSS），`layout_assert` 实测：docked 时 padding 348px、内容列 880px 居中（左 150 / 距面板 130，差 10px 来自面板 360 vs reserve 348）；overlay / hidden 时 padding 保持官方 48px。
 
 ## 测试
@@ -115,3 +115,5 @@ npm test        # test/unit.mjs（Host 侧 fold / quota / history / store）
 客户端渲染级检查（真 Chromium + DSH 自带 React）：`node test/browser/harness.mjs` 会从 `app.asar` 抽出同版本 React 和官方面板样式，用 `$DSH_HOME/usage-meter/state.json` 的真实数据生成 `test/browser/.cache/index.html`，再用 `layout_audit` / `layout_assert` 打开它（支持 `?w=<dock宽>&panel=<面板宽>`、`?auto=<秒>`、`?packs=none`）。
 
 对话内容居中的最小复现页：`node test/browser/center-check.mjs` 生成 `test/browser/.cache/center-check.html`，用 `layout_assert` 检查（见上节）。
+
+2 档「只留日历」：`node test/browser/harness.mjs` 后用 `layout_assert` 打开 `index.html?w=864&maxh=700`（`maxh` 压矮面板，触发 2 档），断言 `[data-usage-meter=daily]` 内 `.dum-dayHead / .dum-daySummary / .dum-srcStatus / .dum-donutRow / .dum-dayFoot` 的 `display` 均为 `none`、`.dum-cal` 宽 262px、面板 `scrollHeight <= clientHeight`；`test/client.mjs` 另有静态契约测试锁定这组选择器。
