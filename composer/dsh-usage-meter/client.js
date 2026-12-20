@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
 		const { createPortal } = require("react-dom");
 		const h = React.createElement;
 
-		const BUILD = "2026-12-20.1";
+		const BUILD = "2026-12-20.2";
 		const NS = "usage-meter";
 		const ROUTE = "/dsh-usage-meter";
 		const POLL_MS = 20000;
@@ -220,6 +220,12 @@ button.dum-pill{cursor:pointer}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secItemDetail{line-height:14px}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secGroup{gap:2px;margin:2px 0 0}
 [data-session-panel][data-usage-meter-compact="2"] .dum-secFoot{min-height:20px;padding:0 6px 0 30px}
+/* The quota footer stays on one line in the smallest tier. With the base
+   flex-wrap:wrap below, wide glyphs (the Windows font fallback: meta 156px +
+   actions 138px against the 264px left of the 30px leading padding) push the
+   actions onto a second row, +20px that make a 600px panel overflow by 7px
+   where macOS fits; the meta text ellipsizes instead. */
+[data-session-panel][data-usage-meter-compact="2"] .dum-secFoot{flex-wrap:nowrap}
 .dum-secFoot{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;min-height:22px;padding:0 6px 0 30px}
 .dum-secMeta{min-width:0;color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dum-secActions{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:auto}

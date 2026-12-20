@@ -181,3 +181,16 @@ test("compact level 2 keeps only the calendar: the other daily rows are display:
 	assert.match(css, /\[data-usage-meter-compact="2"\] \.dum-cal\{max-width:262px/);
 	assert.doesNotMatch(css, /\[data-usage-meter-compact="2"\] \.dum-cal\{max-width:170px/);
 });
+
+test("compact level 2 keeps the quota footer on one line: wide glyphs (the Windows font fallback) must not wrap the actions onto a second row", () => {
+	const css = source.match(/const CSS = `([\s\S]*?)`\.replaceAll/)?.[1];
+	assert.ok(css, "CSS template not found in client.js");
+	// Measured in headless Chromium on Windows: the footer's meta (156px) plus its
+	// actions (138px) exceed the 264px left by the 30px leading padding, so with the
+	// base flex-wrap:wrap the actions drop to a second line (+20px) and the level-2
+	// content (607px) overflows a 600px panel by 7px, while macOS fits. The smallest
+	// tier ellipsizes the meta instead (.dum-secMeta already has text-overflow).
+	assert.match(css, /\[data-usage-meter-compact="2"\] \.dum-secFoot\{flex-wrap:nowrap\}/);
+	// The base footer still wraps: level 0 and level 1 are unchanged.
+	assert.match(css, /^\.dum-secFoot\{[^}]*flex-wrap:wrap/m);
+});
