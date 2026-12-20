@@ -59,6 +59,7 @@ github:AstraCompute/dsh-plugins#dsh-team-model
 
 - **`main`** 是唯一的编辑入口：全部插件按分类目录放在这里。
 - **每个插件一条同名分支**（`dsh-developer-mode`、`dsh-screenshot`、`dsh-team-model` …）：由 [`scripts/sync-plugin-branches.sh`](scripts/sync-plugin-branches.sh) 用 `git subtree split` 从 `main` 生成，历史里只含该插件、根目录就是插件本身，所以能用方式 B 安装。这些分支是派生产物，**不要直接在上面提交**；改动在 `main` 做完后运行脚本同步。
+- **留存分支**（已合入 `main`，不再更新，仅供回溯，勿删）：`fix/usage-meter-compact-calendar-only` 是 macOS 上「2 档只留日历」的原始版本（`63044fd`，基于 `bf9b3c1`）；`fix/usage-meter-compact-win` 是在其之上做 Windows 适配的版本（cherry-pick 该提交 + 2 档脚注单行修复）。`main` 同时包含两者。
 
 ## 仓库归属
 
