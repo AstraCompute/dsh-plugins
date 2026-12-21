@@ -1,6 +1,6 @@
 ---
 name: dev-workflow
-description: 开发者工作流：做功能开发、修 bug、重构、补测试，或要 Git 提交/推送/创建 GitHub PR 时使用。给出 0–8 阶段门禁、探索复用、烟测与回归证据规范、软件工程规范自检（设计/编码/错误处理/安全/性能/兼容性/文档/评审）、Conventional Commits、gh PR 流程与 DSH 插件开发专项。
+description: 开发者工作流：做功能开发、修 bug、重构、补测试，或要 Git 提交/推送/创建 GitHub PR 时使用。给出 0–8 阶段门禁、探索复用、烟测与回归证据规范、工程规范自检、Conventional Commits、gh PR 流程与 DSH 插件开发专项（DSH 事实由随 DSH 挂载的 dsh-doc 技能承载）。
 ---
 
 # 开发者工作流（dev-workflow）
@@ -43,7 +43,7 @@ git add -p; git diff --cached --check; git diff --cached --stat   # 6 提交
 
 DSH 专项（改 Harness 之前）：
 
-- `cordis_inspect_list` 找到 Host/Client provider，再用 `cordis_inspect_query` 查 Config schema、Service 方法签名、Slot 树与 props、Tool schema、主题 token；不要猜 API。
+- `cordis_inspect` 查 Config schema、Service 方法签名、Slot 树与 props、Tool schema、主题 token；不要猜 API。涉及 DSH 本身（插件/preset 开发、升级）先加载 `dsh-doc`，DSH 事实以它为准。
 - 读目标包 README 与 `lib/types/*.d.ts`；Desktop 里包在 `app.asar`，shell 打不开，用文件读取工具读。
 - 已有 bundle 的 `cordis.patch.yml` 是最真实的用法样例；改既有行前先读它的 patch 上下文。
 
@@ -119,12 +119,13 @@ TDD 适用边界：新功能、可稳定描述的行为、bug 复现，先写失
 - 子行解析：预设内子插件 `name` 是包说明符，按安装锚点优先、profile 兜底解析；包内资源用 `process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('<pkg>/package.json')` 定位，禁止写死本机绝对路径。
 - 安装：`plugin_manager` `action: install_bundle`，`target` 传 bundle 目录绝对路径；先说明影响、获用户明确同意并备份 → 安装 → 核对 → 必要时回滚；不要手工 `pnpm add` 或改 profile 文件（profile 属高风险）。
 - 安装结果判读：看 `application` 字段（applied / warnings / nextStep），有 nextStep 说明需重启或后续动作；`list_plugins` 确认 preset 行 enabled、fiberPhase 正常（激活失败会带 diagnostic 留住 roster 但无法建会话）。
-- 写代码前：`cordis_inspect_list` → `cordis_inspect_query` 查 Config/Service/Slots/Tool schema；读包 `lib/types`；改 UI 先看 client slot 契约。Inspect 验证相当于插件的集成测试：Service/Event/Config/Slot/Tool 都要查到真实注册结果。
+- 写代码前：`cordis_inspect` 查 Config/Service/Slots/Tool schema；读包 `lib/types`；改 UI 先看 client slot 契约。Inspect 验证相当于插件的集成测试：Service/Event/Config/Slot/Tool 都要查到真实注册结果。
 - UI 验证：若 `layout_audit` 可用（需单独安装 `dsh-layout-guard`）则用它（可加 `layout_assert` 断言不溢出、零重叠、包含在容器内），以真实渲染结果为准；不可用时说明“未安装布局验证工具”并请求安装，禁止伪造 PASS。几何回归可用 `layout_snapshot` / `layout_diff`。
 - 仓库前提：workspace 根可能不是 git 仓库，阶段 0 要显式声明；需要 Git 时在用户指定目录初始化，不悄悄 `git init` 整个 workspace。
 - 环境降级：`plugin_manager` 需要 profileContext 与 danger-full-access/审批；headless/低权限不可用时只做静态核对并说明。`gh` 未安装/未登录时输出本地 commit hash 与手工 PR 步骤，禁止伪造 PR。
 - Windows：`tool-bash` 禁用、`tool-pwsh` 生效；上面速查与阶段 6/7 的 pwsh 版本见 `references/git-github.md` §4。
 - 回归：安装前后对比 `list_plugins`/`list_bundles`，确认既有 preset（standard/ptc/minimal/cordis 等）行仍在、既有插件 enabled 状态未变；已有会话保持原 plugin revision，验证必须新建会话。
+- 升级 bundle 后若 profile 的 `cordis.patch.yml` 有同 id 的 preset 覆盖块，必须同步或删除（后写者胜），否则新内容不生效。
 
 ## 8. 反模式清单
 

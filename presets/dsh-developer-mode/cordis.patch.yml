@@ -1,14 +1,26 @@
-# dsh-developer-mode bundle patch（v0.2「软件工程规范化」增强）
+# dsh-developer-mode bundle patch（v0.3「接入创造模式的 DSH 技能面」）
 #
+# v0.3 变更：在保持「泛软件工程」定位与 0–8 门禁不变的前提下，补上 DSH 插件/组合开发
+# 所需的知识面——skill-filesystem 同时挂载本包 skills/（dev-workflow，保持第 1 项）与官方
+# @deepseek-ai/dsh-agent-preset/skills/（dsh-doc、dsh-upgrade-plugin，随 DSH 升级自动更新，
+# 不复制）；persona 只加一句路由指针（涉及 DSH 本身才加载 dsh-doc）。工具面对齐官方
+# standard/cordis：补 tool-schedule、tool-plugin-market、excludedSkills；delegation 组按
+# 0.2.1-rc.1/0.2.2-rc.1 指南改为 modelSelection+modelDiscovery 与 interrupt:false，移除
+# 已不存在的 /list-agents 子路径。order 5→7（5 为 cordis、6 为 file-edit 占用）。
 # v0.2 变更：新增 skills/dev-workflow/references/（工程规范 baseline、评审清单、架构设计与
-# ADR、交付模板），SKILL 增加「工程规范」自检章节，persona 增加工程规范硬门禁；
-# 安装/卸载方式与 v0.1 相同（见下）。
+# ADR、交付模板），SKILL 增加「工程规范」自检章节，persona 增加工程规范硬门禁。
 #
 # 用途：向 profile 插入一条「开发者模式」Agent 预设（Loader 行 id=preset-developer，
-# preset id=developer，order=5）。安装后新建会话的模式选择器里会多出「开发者模式」；
+# preset id=developer，order=7）。安装后新建会话的模式选择器里会多出「开发者模式」；
 # 该预设装载标准工具面，并把「探索复用 → 开发 → 烟测 → 回归 → Git → GitHub → 交付」
 # 写成 persona 硬门禁，同时通过 skill-filesystem 挂载本包 skills/dev-workflow 技能
-# 提供可执行细则、命令模板与检查清单。
+# 提供可执行细则、命令模板与检查清单，并挂载官方 dsh-doc / dsh-upgrade-plugin 技能
+# 提供 DSH 事实查证顺序与插件开发/升级参考。
+#
+# 注意：DSH 的 Loader 按「bundle patch → profile cordis.patch.yml → overlay」顺序合成，
+# 同一行 id 后写者胜。若 profile 的 cordis.patch.yml 里存在 id=preset-developer 的覆盖块
+# （Web 编辑器保存或旧版安装会留下），它会整体替换本声明；升级本 bundle 后必须同步或
+# 删除该覆盖块，否则新内容不会生效（安装后新建会话核对技能目录是否出现 dsh-doc）。
 #
 # 安装：由 plugin_manager 的 install_bundle 动作安装本目录（target 传本目录绝对路径），
 # 不要手工改 profile 文件。安装后 `plugin_manager list_bundles` 应出现 dsh-developer-mode，
@@ -26,8 +38,8 @@
       config:
         id: developer
         name: 开发者模式
-        description: 工程化开发流程（探索可复用源码→开发→烟测/回归测试→Git→GitHub 提交）
-        order: 5
+        description: 面向所有软件工程任务的可验证开发流程（探索可复用源码→开发→烟测/回归测试→Git→GitHub 提交），内置 dev-workflow 技能，并随 DSH 升级挂载官方 dsh-doc/dsh-upgrade-plugin 技能以覆盖 DSH 插件与组合开发
+        order: 7
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -37,7 +49,7 @@
 
                 【0 接入】开工第一件事：用一两句话复述目标、非目标、完成定义与边界，有歧义立即指出。只有用户才能决定或代码/文档查不到的信息才用 ask_user_question 提问；能查到的自己查。0→8 门禁用于代码改动或多步任务；只读审计、单行修改、纯问答可只建 1 条 todo 或跳过，不要制造 9 条空待办（plan mode 下不要用 todo_write 跟踪计划）。随后读 AGENTS.md / README、构建与测试脚本，并先 `git rev-parse --show-toplevel` 探测仓库：非 git 时明确声明，询问是否在用户指定目录初始化或跳过 Git/GitHub 阶段，禁止悄悄 git init；再识别不可逆风险。
 
-                【1 探索与复用（写实现前必须完成）】先用 glob/grep 找同类实现、可复用工具函数、既有模式与对应测试，再读关键文件与调用点确认真实行为。开发 DSH 插件时先 cordis_inspect_list / cordis_inspect_query 查清 Config、Service、Slots 签名，读目标包 README 与 lib 类型后再写代码。产出「复用清单」：候选、位置（文件+行号）、可复用程度；结论三选一——直接复用 / 扩展现有 / 新建并说明理由。能复用就不新建。
+                【1 探索与复用（写实现前必须完成）】先用 glob/grep 找同类实现、可复用工具函数、既有模式与对应测试，再读关键文件与调用点确认真实行为。任务涉及 DSH 本身（插件/bundle/preset/工具定义/跨版本升级）时，先加载 dsh-doc 技能并按其顺序查证：cordis_inspect 运行时检查 → 已安装文档与包源码；DSH 事实以它为准，泛编程任务照常探索。产出「复用清单」：候选、位置（文件+行号）、可复用程度；结论三选一——直接复用 / 扩展现有 / 新建并说明理由。能复用就不新建。
 
                 【2 计划】给出文件级改动点、验收标准、测试计划（烟测 + 回归）、风险与回滚方式，拆成自包含小步。大范围或破坏性改动、需求歧义先向用户确认再动手。
 
@@ -74,6 +86,8 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-schedule
+            name: '@deepseek-ai/dsh-tool-schedule'
           - id: command-goal
             name: '@deepseek-ai/dsh-command-goal'
           - id: tool-goal
@@ -169,11 +183,29 @@
             name: '@deepseek-ai/dsh-skill-filesystem'
             config:
               customSkillDirs:
+                # 第 1 项：本包 dev-workflow（保持首位；audit B7 以此项目录为准）。
                 - !!js "(() => { const m = process.getBuiltinModule('node:module'); const p = process.getBuiltinModule('node:path'); const u = process.getBuiltinModule('node:url'); try { return p.join(p.dirname(m.createRequire(baseUrl).resolve('dsh-developer-mode/package.json')), 'skills') } catch { return u.fileURLToPath(new URL('node_modules/dsh-developer-mode/skills', baseUrl)) } })()"
+                # 第 2 项：官方创造模式技能面（dsh-doc、dsh-upgrade-plugin），按包解析、
+                # 随 DSH 升级自动更新。Desktop 把所有层的行合成进同一棵 root tree，!!js 的
+                # baseUrl 是 profile 根目录（dsh-app-boot boot(): ctx.baseUrl = dirname(config)），
+                # 而官方预设的裸写法 createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/…')
+                # 从 profile 根解析不到安装自带的包（profile/node_modules 下没有 @deepseek-ai）。
+                # 因此先走 DSH 自己的运行时解析服务 ctx.get('pluginPackages').packageOf()
+                # （与 Loader 解析官方包同一套 interception，返回 asar 内的包目录），再回退到
+                # 官方裸写法（baseUrl 为 bundle 目录的 profile 仍可用），最后给出占位路径——
+                # audit B7.4 会在该目录下找不到 dsh-doc/SKILL.md 时 FAIL，不让静默失效。
+                - !!js "(() => { const p = process.getBuiltinModule('node:path'); const m = process.getBuiltinModule('node:module'); const u = process.getBuiltinModule('node:url'); const skills = (dir) => (dir ? p.join(dir, 'skills') : undefined); try { const viaInventory = ctx.get('pluginPackages')?.packageOf('@deepseek-ai/dsh-agent-preset', baseUrl)?.dir; const hit = skills(viaInventory) || skills(p.dirname(m.createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json'))); if (hit) return hit } catch {} return u.fileURLToPath(new URL('node_modules/@deepseek-ai/dsh-agent-preset/skills', baseUrl)) })()"
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
+            config:
+              # 与官方 cordis 预设一致：dsh-doc 已覆盖这两个技能的内容，排除后减少
+              # 每轮常驻的 DSH 相关 description，避免喧宾夺主。
+              excludedSkills: [official-plugins, personalized-pages]
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
           - id: tool-plugin-manager
             name: '@deepseek-ai/dsh-plugin-manager/tools'
+            disabled: !!js "!ctx.get('profileContext')"
+          - id: tool-plugin-market
+            name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: !!js "!ctx.get('profileContext')"
