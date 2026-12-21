@@ -124,15 +124,23 @@
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
-              # DSH 0.2.2-rc.1 移除了 @deepseek-ai/dsh-tool-subagent-control/list-agents
-              # 子路径导出（list_agents 已并入主插件），旧版独立的 list-agents 行会让
-              # 整个「开发者模式」预设被判为 broken，进而导致新会话无法创建。
+                config:
+                  # 与官方 standard/cordis 内置行为一致（v0.2.2-rc.1 指南
+                  # subagent-interrupt-default）：不向模型提供 interrupt_agent。
+                  interrupt: false
+              # DSH 0.2.1-rc.1 起移除了 @deepseek-ai/dsh-tool-subagent-control/list-agents
+              # 子路径导出（list_agents 已并入主插件，见指南 subagent-control-tools）；
+              # 旧版独立的 list-agents 行会让整个「开发者模式」预设被判为 broken，
+              # 进而导致新会话无法创建。
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
                   provider: spawn
                   toolName: subagent
-                  modelSelectionSettings: true
+                  # modelSelectionSettings 已被 modelSelection 取代；发现工具需要
+                  # modelDiscovery: true（每个工具作用域只允许一个发现所有者）。
+                  modelSelection: true
+                  modelDiscovery: true
               - id: tool-subagent-fork
                 name: '@deepseek-ai/dsh-tool-subagent'
                 config:
