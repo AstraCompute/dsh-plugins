@@ -18,3 +18,8 @@
         maxPages: 10
         # Outbound request timeout for each GitHub API call.
         timeoutMs: 15000
+        # Where the push policy and its decision log live, under DSH_HOME (default ~/.dsh).
+        policyFile: github-explorer/policy.json
+        # Branches `git push` may not target without the protectedPush rule; a
+        # repository's default branch is protected regardless of this list.
+        protectedBranches: [main, master]

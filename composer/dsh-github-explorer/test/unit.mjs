@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -519,23 +520,31 @@ test("the route answers the documented wire format and fences method, type, orig
 test("apply registers the exact route through webServer, by inject or by a direct read", async () => {
 	const routes = [];
 	const effects = [];
+	const env = { DSH_HOME: path.join(os.tmpdir(), "dgh-unit-home") };
+	const logger = { info() {}, warn() {}, error() {} };
 	const direct = {
+		logger,
 		effect: (fn) => {
 			effects.push(fn);
 			return fn();
 		},
 		get: () => ({ register: (route) => void routes.push(route) }),
 	};
-	apply(direct, {});
+	apply(direct, {}, { env });
 	assert.equal(routes.length, 1);
 	assert.equal(routes[0].kind, "exact");
 	assert.equal(routes[0].path, ROUTE);
+	assert.equal(effects.some((effect) => effect.label === undefined), true, "the policy flush disposer is registered as an effect");
 	const injected = [];
-	apply({ inject: (names, callback) => injected.push([names, callback]), get: () => undefined }, {});
-	assert.equal(injected.length, 1);
-	assert.deepEqual(injected[0][0], ["webServer"]);
+	apply({ inject: (names, callback) => injected.push([names, callback]), get: () => undefined, effect: (fn) => fn, logger }, {}, { env });
+	assert.deepEqual(
+		injected.map(([names]) => names),
+		[["tools"], ["skills"], ["webServer"]],
+		"optional services are reached through inject in a fixed order",
+	);
+	const webServer = injected.find(([names]) => names[0] === "webServer");
 	const scopeRoutes = [];
-	injected[0][1]({ effect: (fn) => fn(), webServer: { register: (route) => void scopeRoutes.push(route) } });
+	webServer[1]({ effect: (fn) => fn(), webServer: { register: (route) => void scopeRoutes.push(route) } });
 	assert.equal(scopeRoutes[0].path, ROUTE);
 	assert.equal(here.length > 0, true);
 });
