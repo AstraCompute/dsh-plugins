@@ -8,7 +8,7 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 
 | 分类 | 插件 | 版本 | 做什么 | `engines.dsh` |
 | --- | --- | --- | --- | --- |
-| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.2.2 | 「开发者模式」：0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能 | `>=0.2.2-rc.1 <0.4.0` |
+| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.3.0 | 「开发者模式」：面向所有软件工程任务的 0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能；v0.3 起同时挂载官方 `dsh-doc` / `dsh-upgrade-plugin` 技能面，覆盖 DSH 插件与组合开发 | `>=0.2.2-rc.1 <0.4.0` |
 | `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.0 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit` | `^0.3.0-rc.2` |
 | `composer/` 输入框与会话界面 | [dsh-screenshot](composer/dsh-screenshot) | 0.2.0 | 输入框「＋」截图：框选后图片直接进输入框（macOS 系统框选 / Windows 整屏 + 裁剪，可隐藏本窗口） | 未声明 |
 | `composer/` | [dsh-queue-plus](composer/dsh-queue-plus) | 1.2.1 | 排队消息增强：改图 / 改字 / 拖拽排序 / 暂停继续 / 撤销删除 | 未声明 |
