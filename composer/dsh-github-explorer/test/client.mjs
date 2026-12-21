@@ -160,10 +160,11 @@ test("apply registers the main panel under the shared id, the sidebar icon after
 	assert.equal(main.Component, mod.components.GitHubPage);
 	assert.equal(main.opts.locale, "github-explorer");
 	const face = main.opts.inject();
-	for (const key of ["loadStatus", "loadOverview", "loadRepo", "saveToken", "removeToken", "ghSubscribe", "ghGetSnapshot"]) assert.equal(typeof face[key], "function", "inject face." + key);
+	for (const key of ["loadStatus", "loadOverview", "loadRepo", "saveToken", "removeToken", "loadPolicy", "savePolicy", "clearAudit", "ghSubscribe", "ghGetSnapshot"]) assert.equal(typeof face[key], "function", "inject face." + key);
 	assert.equal(typeof face.hooks.gh.getSnapshot, "function");
 	assert.equal(typeof face.hooks.gh.subscribe, "function");
 	assert.equal(face.hooks.gh.getSnapshot().overview.value, null, "the store starts empty");
+	assert.equal(face.hooks.gh.getSnapshot().policy.value, null, "the policy starts unloaded");
 	const entry = first.registrations[1];
 	assert.equal(entry.Component, mod.PanelIcon);
 	assert.equal(entry.opts.label(), "GitHub", "the sidebar label thunk reads the bound dictionary");
@@ -398,4 +399,115 @@ test("createStore keeps the previous value when a refresh fails and records the 
 	assert.equal(overview.value.repos.length, 1);
 	assert.equal(overview.error.code, "RATE_LIMITED");
 	assert.equal(overview.loading, false);
+});
+
+/* ------------------------------------------------------------------ */
+
+const POLICY = {
+	version: 1,
+	enabled: true,
+	default: { push: "ask", protectedPush: "deny", forcePush: "deny", pullRequest: "ask", merge: "deny", release: "deny", admin: "deny" },
+	repos: { "acme/*": { merge: "ask" }, "acme/platform": { push: "allow" } },
+};
+
+test("policy helpers build the next document without mutating the current one and mirror the Host's layering", () => {
+	const { exports: mod } = materialize();
+	assert.deepEqual([...mod.ACTIONS], ["push", "protectedPush", "forcePush", "pullRequest", "merge", "release", "admin"]);
+	assert.deepEqual([...mod.LEVELS], ["allow", "ask", "deny"]);
+	assert.equal(mod.normalizeOverrideKey(" Acme/Platform.GIT "), "acme/platform");
+	assert.equal(mod.normalizeOverrideKey("acme/*"), "acme/*");
+	for (const bad of ["acme", "acme/platform/extra", "", "a b/c", "https://github.com/acme/platform", null]) assert.equal(mod.normalizeOverrideKey(bad), null, String(bad));
+
+	assert.deepEqual(mod.effectiveLevels(POLICY, "acme/platform"), { ...POLICY.default, merge: "ask", push: "allow" }, "own override over owner/* over default");
+	assert.deepEqual(mod.effectiveLevels(POLICY, "acme/other"), { ...POLICY.default, merge: "ask" });
+	assert.deepEqual(mod.effectiveLevels(POLICY, "omega/tool"), POLICY.default);
+	assert.deepEqual(mod.effectiveLevels(POLICY, null), POLICY.default);
+
+	const withPush = mod.withOverride(POLICY, "omega/tool", { push: "deny" });
+	assert.deepEqual(withPush.repos["omega/tool"], { push: "deny" });
+	assert.equal(POLICY.repos["omega/tool"], undefined, "the input policy is never mutated");
+	assert.deepEqual(mod.withOverride(withPush, "omega/tool", { merge: "allow" }).repos["omega/tool"], { push: "deny", merge: "allow" }, "a later level joins the existing override");
+	assert.deepEqual(mod.withoutOverride(POLICY, "acme/platform").repos, { "acme/*": { merge: "ask" } });
+	assert.equal(mod.withoutOverride(POLICY, "omega/tool"), POLICY, "removing an absent override returns the same document");
+	assert.deepEqual(mod.setDefaultLevel(POLICY, "merge", "allow").default, { ...POLICY.default, merge: "allow" });
+	assert.equal(POLICY.default.merge, "deny");
+});
+
+test("describeOps names each recorded operation and describeOps of an empty log counts zero", () => {
+	const { exports: mod } = materialize({ language: "zh-CN" });
+	const tr = mod.translator((key, slots) => mod.fill(mod.dictionaries.zh[key] ?? key, slots));
+	assert.equal(
+		mod.describeOps(tr, [
+			{ action: "push", repo: "acme/platform", branch: "feat", decision: "ask" },
+			{ action: "merge", repo: null, decision: "deny" },
+		]),
+		"推送分支 → acme/platform@feat 询问 · 合并 PR → — 拒绝",
+	);
+	assert.equal(mod.describeOps(tr, []), "0 个操作");
+	assert.equal(mod.describeOps(tr, undefined), "0 个操作");
+});
+
+test("createStore loads, saves, and clears the policy through the route and keeps the previous document on failure", async () => {
+	const { exports: mod } = materialize();
+	const log = [];
+	let fail = false;
+	const request = async (body) => {
+		log.push(body);
+		if (body.action === "policy") return { policy: POLICY, audit: [{ at: 1, decision: "deny" }], gate: { gate: true } };
+		if (body.action === "setPolicy") {
+			if (fail) throw Object.assign(new Error("bad"), { code: "INVALID_LEVEL" });
+			return { policy: body.value, audit: [{ at: 1, decision: "deny" }], gate: { gate: true } };
+		}
+		if (body.action === "clearAudit") return { policy: POLICY, audit: [], gate: { gate: true } };
+		throw new Error("unexpected " + body.action);
+	};
+	const store = mod.createStore(request);
+	assert.equal(store.source.getSnapshot().policy.value, null);
+	await Promise.all([store.actions.loadPolicy(), store.actions.loadPolicy()]);
+	assert.equal(log.filter((entry) => entry.action === "policy").length, 1, "in-flight loads share one request");
+	assert.equal(store.source.getSnapshot().policy.value.policy.repos["acme/platform"].push, "allow");
+	const saved = await store.actions.savePolicy(mod.setDefaultLevel(POLICY, "merge", "allow"));
+	assert.equal(saved.policy.default.merge, "allow");
+	assert.equal(log.at(-1).value.default.merge, "allow", "the whole document travels to setPolicy");
+	assert.equal(store.source.getSnapshot().policy.value.policy.default.merge, "allow");
+	fail = true;
+	await assert.rejects(store.actions.savePolicy({ ...POLICY, enabled: false }), /bad/);
+	assert.equal(store.source.getSnapshot().policy.value.policy.default.merge, "allow", "a rejected save keeps the previous document");
+	const cleared = await store.actions.clearAudit();
+	assert.deepEqual(cleared.audit, []);
+	assert.deepEqual(store.source.getSnapshot().policy.value.audit, []);
+	assert.deepEqual(store.source.getSnapshot().overview.value, null, "policy traffic never touches the repository list");
+});
+
+test("gate helpers set a repository's gate, infer the default's gate, and never mutate the input", () => {
+	const { exports: mod } = materialize();
+	const PRESETS = [
+		{ id: "open", zh: "放行", en: "Open", description: { zh: "不询问", en: "no prompts" }, levels: { push: "allow", protectedPush: "allow", forcePush: "allow", pullRequest: "allow", merge: "allow", release: "allow", admin: "allow" } },
+		{ id: "guarded", zh: "需要允许", en: "Ask first", description: { zh: "先问", en: "asks" }, levels: { ...POLICY.default } },
+		{ id: "locked", zh: "禁止", en: "Locked", description: { zh: "全拒", en: "denies" }, levels: { push: "deny", protectedPush: "deny", forcePush: "deny", pullRequest: "deny", merge: "deny", release: "deny", admin: "deny" } },
+		{ id: "custom", zh: "自定义", en: "Custom", description: { zh: "逐项", en: "each" }, levels: null },
+	];
+	assert.equal(mod.repoGate(POLICY, "acme/platform"), "custom", "an override with only levels reads as custom");
+	assert.equal(mod.repoGate({ repos: { "a/b": { gate: "open" } } }, "a/b"), "open");
+	assert.equal(mod.repoGate(POLICY, "omega/tool"), null, "no override follows the default");
+	assert.equal(mod.repoGate(POLICY, "a/*"), null);
+	assert.equal(mod.matchingGate(POLICY.default, PRESETS), "guarded");
+	assert.equal(mod.matchingGate(PRESETS[0].levels, PRESETS), "open");
+	assert.equal(mod.matchingGate({ ...POLICY.default, merge: "allow" }, PRESETS), "custom");
+	assert.equal(mod.matchingGate(POLICY.default, []), "custom", "without presets nothing matches");
+	const opened = mod.withGate(POLICY, "omega/tool", "open");
+	assert.deepEqual(opened.repos["omega/tool"], { gate: "open" }, "a preset replaces whatever the override held");
+	assert.equal(POLICY.repos["omega/tool"], undefined);
+	assert.deepEqual(mod.withGate(POLICY, "acme/platform", "locked").repos["acme/platform"], { gate: "locked" });
+	assert.deepEqual(mod.withGate(opened, "omega/tool", "default").repos["omega/tool"], { gate: "default" }, "following the default keeps the row listed");
+	assert.deepEqual(mod.withGate({ repos: { "a/b": { gate: "custom", push: "deny" } } }, "a/b", "default").repos["a/b"], { gate: "default" }, "dormant levels are dropped when the row follows the default");
+	assert.deepEqual(mod.removeGate(opened, "omega/tool").repos["omega/tool"], undefined, "Remove deletes the row");
+	assert.equal(mod.repoGate({ repos: { "omega/tool": { gate: "default" } } }, "omega/tool"), "default");
+	assert.equal(mod.repoGate({ repos: {} }, "omega/tool"), null, "unlisted reads as null so the badge says default");
+	const custom = mod.withGate(POLICY, "acme/platform", "custom");
+	assert.deepEqual(custom.repos["acme/platform"], { gate: "custom", push: "allow" }, "going custom keeps the levels it already had");
+	assert.deepEqual(mod.withGate(POLICY, "omega/tool", "custom").repos["omega/tool"], { gate: "custom" }, "a fresh custom starts empty");
+	assert.deepEqual(mod.setDefaultGate(POLICY, PRESETS, "locked").default, PRESETS[2].levels);
+	assert.equal(mod.setDefaultGate(POLICY, PRESETS, "custom"), POLICY, "custom leaves the default rule to the matrix");
+	assert.equal(POLICY.default.merge, "deny");
 });
