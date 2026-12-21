@@ -9,10 +9,13 @@ import assert from "node:assert/strict";
 import {
 	ACTIONS,
 	DEFAULT_POLICY,
+	GATES,
 	PolicyError,
 	combineDecisions,
 	decide,
 	effectiveRule,
+	gateLevels,
+	matchingGate,
 	normalizePolicy,
 	parseRepoRef,
 	redact,
@@ -54,14 +57,55 @@ test("normalizePolicy fills the shipped defaults and rejects malformed documents
 test("effectiveRule resolves the repository override, then owner/*, then the default, always complete", () => {
 	const policy = normalizePolicy({ default: { push: "ask", merge: "deny" }, repos: { "acme/platform": { push: "allow" }, "acme/*": { merge: "allow" }, "omega/tool": { forcePush: "allow" } } });
 	const allDefault = Object.fromEntries(ACTIONS.map((action) => [action, "default"]));
-	assert.deepEqual(effectiveRule(policy, "ACME/platform"), { rule: { ...policy.default, push: "allow", merge: "allow" }, source: "repo", sources: { ...allDefault, push: "repo", merge: "owner" } }, "the repository override layers over owner/* action by action");
-	assert.deepEqual(effectiveRule(policy, "acme/other"), { rule: { ...policy.default, merge: "allow" }, source: "owner", sources: { ...allDefault, merge: "owner" } });
-	assert.deepEqual(effectiveRule(policy, "omega/tool"), { rule: { ...policy.default, forcePush: "allow" }, source: "repo", sources: { ...allDefault, forcePush: "repo" } });
-	assert.deepEqual(effectiveRule(policy, "omega/other"), { rule: policy.default, source: "default", sources: allDefault });
-	assert.deepEqual(effectiveRule(policy, null), { rule: policy.default, source: "default", sources: allDefault });
+	const allGuarded = Object.fromEntries(ACTIONS.map((action) => [action, "guarded"]));
+	assert.deepEqual(effectiveRule(policy, "ACME/platform"), { rule: { ...policy.default, push: "allow", merge: "allow" }, source: "repo", sources: { ...allDefault, push: "repo", merge: "owner" }, gate: "custom", gates: { ...allGuarded, push: "custom", merge: "custom" } }, "the repository override layers over owner/* action by action");
+	assert.deepEqual(effectiveRule(policy, "acme/other"), { rule: { ...policy.default, merge: "allow" }, source: "owner", sources: { ...allDefault, merge: "owner" }, gate: "custom", gates: { ...allGuarded, merge: "custom" } });
+	assert.deepEqual(effectiveRule(policy, "omega/tool"), { rule: { ...policy.default, forcePush: "allow" }, source: "repo", sources: { ...allDefault, forcePush: "repo" }, gate: "custom", gates: { ...allGuarded, forcePush: "custom" } });
+	assert.deepEqual(effectiveRule(policy, "omega/other"), { rule: policy.default, source: "default", sources: allDefault, gate: "guarded", gates: allGuarded }, "the default rule names the preset it equals");
+	assert.deepEqual(effectiveRule(normalizePolicy({ default: { merge: "allow" } }), null).gate, "custom", "a tuned default is a custom gate");
 	const mixed = normalizePolicy({ repos: { "acme/platform": { push: "allow" }, "acme/*": { merge: "allow" } } });
 	assert.deepEqual(effectiveRule(mixed, "acme/platform").sources, { ...allDefault, push: "repo", merge: "owner" }, "each level is credited to the layer that set it");
 	assert.equal(ACTIONS.every((action) => action in effectiveRule(policy, "acme/platform").rule), true);
+});
+
+test("named gates: the four presets expand to complete rules and a complete rule maps back to its gate", () => {
+	assert.deepEqual(GATES.map((gate) => gate.id), ["open", "guarded", "locked", "custom"]);
+	assert.deepEqual(gateLevels("open"), Object.fromEntries(ACTIONS.map((action) => [action, "allow"])));
+	assert.deepEqual(gateLevels("guarded"), DEFAULT_POLICY.default);
+	assert.deepEqual(gateLevels("locked"), Object.fromEntries(ACTIONS.map((action) => [action, "deny"])));
+	assert.equal(gateLevels("custom"), null);
+	assert.equal(gateLevels("nope"), null);
+	assert.equal(matchingGate(DEFAULT_POLICY.default), "guarded");
+	assert.equal(matchingGate(gateLevels("open")), "open");
+	assert.equal(matchingGate(gateLevels("locked")), "locked");
+	assert.equal(matchingGate({ ...DEFAULT_POLICY.default, merge: "allow" }), "custom");
+	assert.equal(matchingGate(undefined), "custom");
+});
+
+test("a repository can be set to a named gate; explicit levels on the same override win over the gate", () => {
+	const policy = normalizePolicy({ repos: { "acme/platform": { gate: "open" }, "omega/*": { gate: "locked" }, "omega/tool": { gate: "open", merge: "ask" }, "acme/other": { gate: "custom", push: "deny" } } });
+	assert.deepEqual(policy.repos["acme/platform"], { gate: "open" }, "a preset needs no levels");
+	assert.equal(effectiveRule(policy, "acme/platform").gate, "open");
+	assert.deepEqual(effectiveRule(policy, "omega/tool").gates, { ...Object.fromEntries(ACTIONS.map((action) => [action, "open"])), merge: "open" }, "a tuned level under a named gate still credits the gate");
+	assert.deepEqual(effectiveRule(policy, "acme/platform").rule, gateLevels("open"));
+	assert.deepEqual(effectiveRule(policy, "acme/platform").sources, Object.fromEntries(ACTIONS.map((action) => [action, "repo"])), "the gate sets every action");
+	assert.equal(effectiveRule(policy, "omega/tool").gate, "open", "the gate stays named even when one level is tuned");
+	assert.equal(effectiveRule(policy, "omega/tool").rule.merge, "ask", "an explicit level beats the gate's level");
+	assert.equal(effectiveRule(policy, "omega/tool").rule.push, "allow");
+	assert.equal(effectiveRule(policy, "omega/other").rule.push, "deny", "owner/* locked applies to siblings");
+	assert.equal(effectiveRule(policy, "acme/other").gate, "custom");
+	assert.equal(effectiveRule(policy, "acme/other").rule.push, "deny");
+	assert.equal(effectiveRule(policy, "acme/other").rule.merge, "deny", "a custom gate inherits the default for unset actions");
+	assert.throws(() => normalizePolicy({ repos: { "a/b": { gate: "yolo" } } }), (error) => error.code === "INVALID_GATE");
+	assert.deepEqual(normalizePolicy({ repos: { "a/b": { gate: "custom" } } }).repos["a/b"], { gate: "custom" }, "a custom gate with nothing set is kept as the user's choice");
+	const open = decide(policy, scanCommand("gh pr merge 1 --repo acme/platform")[0], { github: true, repo: "acme/platform" });
+	assert.equal(open.decision, "allow");
+	assert.equal(open.gate, "open");
+	assert.match(open.reason.zh, /按该仓库的覆盖规则放行（允许，门禁「放行」）/);
+	const locked = decide(policy, scanCommand("git push origin feat")[0], { github: true, repo: "omega/other" });
+	assert.equal(locked.decision, "deny");
+	assert.equal(locked.gate, "locked");
+	assert.match(locked.reason.en, /the organization override = deny, gate "Locked"/);
 });
 
 test("combineDecisions picks the most severe and keeps the first on ties", () => {
@@ -337,10 +381,10 @@ test("decide applies the default rule, repository overrides, and owner wildcards
 	const denied = push("origin main", ctx);
 	assert.equal(denied.decision, "deny");
 	assert.equal(denied.source, "default", "the override sets only push, so protectedPush falls to the default");
-	assert.match(denied.reason.zh, /GitHub 推送权限已拒绝「推送到受保护分支」（acme\/platform@main，默认规则=拒绝）/);
+	assert.match(denied.reason.zh, /GitHub 推送权限已拒绝「推送到受保护分支」（acme\/platform@main，默认规则=拒绝，门禁「需要允许」）/, "the note names the gate behind this operation's level, not the override's gate");
 	assert.match(denied.reason.zh, /不要换写法重试/);
 	assert.match(denied.reason.zh, /推送权限/);
-	assert.match(denied.reason.en, /GitHub push policy denied push to a protected branch \(acme\/platform@main; the default rule = deny\)/);
+	assert.match(denied.reason.en, /GitHub push policy denied push to a protected branch \(acme\/platform@main; the default rule = deny, gate "Ask first"\)/);
 	const asked = decide(policy, scanCommand("gh pr create")[0], { ...ctx, repo: "omega/tool" });
 	assert.equal(asked.decision, "ask");
 	assert.equal(asked.source, "default", "omega/* sets only merge, so pullRequest comes from the default");

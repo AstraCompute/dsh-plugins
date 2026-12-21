@@ -39,16 +39,16 @@ import {
 	normalizeUser,
 	summarize,
 } from "./lib/github.js";
-import { ACTIONS, LEVELS, PolicyError, combineDecisions, decide, normalizePolicy, parseRepoRef, scanCode, scanCommand } from "./lib/policy.js";
+import { ACTIONS, GATES, LEVELS, PolicyError, combineDecisions, decide, normalizePolicy, parseRepoRef, scanCode, scanCommand } from "./lib/policy.js";
 import { PolicyStore } from "./lib/store.js";
 import { createRemoteResolver, githubHosts } from "./lib/git-remote.js";
 
 /** Route the Client posts to. */
 export const ROUTE = "/dsh-github-explorer";
 /** Package version reported by `inspect`. */
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-21.01";
+export const BUILD = "2026-12-21.02";
 /** The skill this bundle registers and the tool it contributes. */
 export const SKILL_NAME = "github";
 export const PERMISSION_TOOL = "github_permission";
@@ -355,7 +355,15 @@ export function createExplorer({ config, credentials = undefined, fetchImpl = gl
 			policy: state.policy,
 			audit: state.audit,
 			loadWarning: requireStore().loadWarning,
-			meta: { actions: ACTIONS, levels: LEVELS, protectedBranches: config.protectedBranches, hosts: [...hosts], policyFile: config.policyFile },
+			meta: {
+				actions: ACTIONS,
+				levels: LEVELS,
+				// The page's repo-first vocabulary: the same presets the Host expands.
+				presets: GATES.map(({ id, zh, en, description, levels: preset }) => ({ id, zh, en, description, levels: preset })),
+				protectedBranches: config.protectedBranches,
+				hosts: [...hosts],
+				policyFile: config.policyFile,
+			},
 			gate: { ...runtime },
 		};
 	}
@@ -401,6 +409,7 @@ export function createExplorer({ config, credentials = undefined, fetchImpl = gl
 			decision: policy.enabled ? result.decision : "allow",
 			level: result.level,
 			source: result.source,
+			gate: result.gate ?? null,
 			reason: result.reason,
 			...(policy.enabled ? {} : { hint: "策略总开关已关闭：门禁放行所有 GitHub 写操作。" }),
 		};

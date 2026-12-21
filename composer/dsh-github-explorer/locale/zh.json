@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "GitHub 仓库",
-    "description": "在左侧栏「插件」「自动化任务」旁新增 GitHub 面板：图形化浏览你能访问的个人仓库与组织仓库——可见性（公开/私有/内部）、你拥有的权限角色（Admin/Maintain/Write/Triage/Read）、Stars/Forks/Issues、主要语言与最近推送；按所有者筛选、搜索、排序，点开任一仓库可看权限明细、仓库信息与协作者及其角色。获取令牌（classic）：打开 github.com/settings/tokens/new（GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)），勾选 repo（读取私有仓库）与 read:org（可选，查看组织仓库的协作者），拉到底点 Generate token，复制以 ghp_ 开头的令牌——只显示这一次。在面板里粘贴一次即可，存入 DSH 凭据存储（引用名 GITHUB_TOKEN，也可直接读取同名环境变量）。数据只在本机 Host 与 GitHub API 之间传输，列表缓存 60 秒。关闭插件会移除面板，不会删除已保存的令牌。1.1 起兼任 DSH 的 GitHub 推送权限管理器：面板里的「推送权限」可设置总开关、默认规则，以及按仓库（owner/repo）或组织（owner/*）的覆盖，7 类操作（推送分支、推送到受保护分支、强推、PR 写操作、合并 PR、发版、仓库管理）各选允许 / 询问 / 拒绝；Host 在 Agent 执行 git push、gh pr 等命令前按策略放行、弹卡询问或拒绝（拒绝带 GITHUB_PUSH_POLICY），并记录每次裁决。bundle 同时挂载 github 技能（改写自 MIT 开源的 github-operations）与 github_permission 查询工具；策略文件在 ~/.dsh/github-explorer/policy.json。"
+    "description": "在左侧栏「插件」「自动化任务」旁新增 GitHub 面板：图形化浏览你能访问的个人仓库与组织仓库——可见性（公开/私有/内部）、你拥有的权限角色（Admin/Maintain/Write/Triage/Read）、Stars/Forks/Issues、主要语言与最近推送；按所有者筛选、搜索、排序，点开任一仓库可看权限明细、仓库信息与协作者及其角色。获取令牌（classic）：打开 github.com/settings/tokens/new（GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)），勾选 repo（读取私有仓库）与 read:org（可选，查看组织仓库的协作者），拉到底点 Generate token，复制以 ghp_ 开头的令牌——只显示这一次。在面板里粘贴一次即可，存入 DSH 凭据存储（引用名 GITHUB_TOKEN，也可直接读取同名环境变量）。数据只在本机 Host 与 GitHub API 之间传输，列表缓存 60 秒。关闭插件会移除面板，不会删除已保存的令牌。1.1 起兼任 DSH 的 GitHub 推送权限管理器：面板里的「推送权限」以仓库为主体：每个仓库或整个组织（owner/*）选一种门禁——放行 / 需要允许 / 禁止 / 自定义（自定义时 7 类操作各选允许 / 询问 / 拒绝：推送分支、推送到受保护分支、强推、PR 写操作、合并 PR、发版、仓库管理），另有总开关与默认门禁；Host 在 Agent 执行 git push、gh pr 等命令前按策略放行、弹卡询问或拒绝（拒绝带 GITHUB_PUSH_POLICY），并记录每次裁决。bundle 同时挂载 github 技能（改写自 MIT 开源的 github-operations）与 github_permission 查询工具；策略文件在 ~/.dsh/github-explorer/policy.json。"
   },
   "panel": "GitHub",
   "page.title": "GitHub 仓库",
@@ -135,10 +135,17 @@
   "policy.off": "未挂载",
   "policy.defaults": "默认规则",
   "policy.defaultsHint": "适用于没有单独覆盖的仓库与组织。",
-  "policy.overrides": "按仓库覆盖",
-  "policy.overridesHint": "为某个仓库（owner/repo）或整个组织（owner/*）单独设置；留空的操作继承默认规则。",
-  "policy.overridesEmpty": "还没有覆盖。所有仓库都按默认规则处理。",
-  "policy.addOverride": "添加覆盖",
+  "policy.overrides": "仓库门禁",
+  "policy.repoGatesHint": "以仓库为主体：为某个仓库（owner/repo）或整个组织（owner/*）选一种门禁——放行、需要允许、禁止；只有「自定义」才需要逐项设置，未设置的操作继承默认规则。",
+  "policy.overridesHint": "为某个仓库（owner/repo）或整个组织（owner/*）选一种门禁；只有「自定义」需要逐项设置。",
+  "policy.overridesEmpty": "还没有仓库设置自己的门禁。所有仓库都按默认门禁处理。",
+  "policy.addOverride": "添加仓库",
+  "policy.defaultGate": "默认门禁",
+  "policy.defaultGateHint": "未单独设置门禁的仓库都按它处理；选「自定义」后逐项调整下方矩阵。",
+  "policy.gateOf": "{repo} 的门禁",
+  "policy.customHint": "自定义：逐项设置 7 类操作；未设置的操作继承默认规则。",
+  "repo.gate": "门禁 {gate}",
+  "repo.gateDefault": "默认",
   "policy.overridePlaceholder": "owner/repo 或 owner/*",
   "policy.overrideInput": "仓库或组织",
   "policy.invalidOverride": "请输入 owner/repo 或 owner/*",
@@ -181,5 +188,5 @@
   "error.POLICY_UNAVAILABLE": "Host 的策略存储不可用，无法读取或保存推送权限。",
   "error.INVALID_LEVEL": "策略里有无效的级别：{message}",
   "error.INVALID_POLICY": "策略格式不正确：{message}",
-  "meta.description": "在左侧栏「插件」「自动化任务」旁新增 GitHub 面板：图形化浏览你能访问的个人仓库与组织仓库——可见性（公开/私有/内部）、你拥有的权限角色（Admin/Maintain/Write/Triage/Read）、Stars/Forks/Issues、主要语言与最近推送；按所有者筛选、搜索、排序，点开任一仓库可看权限明细、仓库信息与协作者及其角色。获取令牌（classic）：打开 github.com/settings/tokens/new（GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)），勾选 repo（读取私有仓库）与 read:org（可选，查看组织仓库的协作者），拉到底点 Generate token，复制以 ghp_ 开头的令牌——只显示这一次。在面板里粘贴一次即可，存入 DSH 凭据存储（引用名 GITHUB_TOKEN，也可直接读取同名环境变量）。数据只在本机 Host 与 GitHub API 之间传输，列表缓存 60 秒。关闭插件会移除面板，不会删除已保存的令牌。1.1 起兼任 DSH 的 GitHub 推送权限管理器：面板里的「推送权限」可设置总开关、默认规则，以及按仓库（owner/repo）或组织（owner/*）的覆盖，7 类操作（推送分支、推送到受保护分支、强推、PR 写操作、合并 PR、发版、仓库管理）各选允许 / 询问 / 拒绝；Host 在 Agent 执行 git push、gh pr 等命令前按策略放行、弹卡询问或拒绝（拒绝带 GITHUB_PUSH_POLICY），并记录每次裁决。bundle 同时挂载 github 技能（改写自 MIT 开源的 github-operations）与 github_permission 查询工具；策略文件在 ~/.dsh/github-explorer/policy.json。"
+  "meta.description": "在左侧栏「插件」「自动化任务」旁新增 GitHub 面板：图形化浏览你能访问的个人仓库与组织仓库——可见性（公开/私有/内部）、你拥有的权限角色（Admin/Maintain/Write/Triage/Read）、Stars/Forks/Issues、主要语言与最近推送；按所有者筛选、搜索、排序，点开任一仓库可看权限明细、仓库信息与协作者及其角色。获取令牌（classic）：打开 github.com/settings/tokens/new（GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)），勾选 repo（读取私有仓库）与 read:org（可选，查看组织仓库的协作者），拉到底点 Generate token，复制以 ghp_ 开头的令牌——只显示这一次。在面板里粘贴一次即可，存入 DSH 凭据存储（引用名 GITHUB_TOKEN，也可直接读取同名环境变量）。数据只在本机 Host 与 GitHub API 之间传输，列表缓存 60 秒。关闭插件会移除面板，不会删除已保存的令牌。1.1 起兼任 DSH 的 GitHub 推送权限管理器：面板里的「推送权限」以仓库为主体：每个仓库或整个组织（owner/*）选一种门禁——放行 / 需要允许 / 禁止 / 自定义（自定义时 7 类操作各选允许 / 询问 / 拒绝：推送分支、推送到受保护分支、强推、PR 写操作、合并 PR、发版、仓库管理），另有总开关与默认门禁；Host 在 Agent 执行 git push、gh pr 等命令前按策略放行、弹卡询问或拒绝（拒绝带 GITHUB_PUSH_POLICY），并记录每次裁决。bundle 同时挂载 github 技能（改写自 MIT 开源的 github-operations）与 github_permission 查询工具；策略文件在 ~/.dsh/github-explorer/policy.json。"
 }

@@ -15,9 +15,9 @@
  *
  * The page container fills the viewport (the real main panel does too);
  * `?width=<px>` / `?height=<px>` pin it instead, `?debug` shows the mount
- * log. `?view=overrides` opens the policy view with the first override's
- * matrix expanded. Needs the macOS app bundle; override with
- * DSH_ASAR=/path/to/app.asar.
+ * log. `?view=overrides` is the policy view (the fixture holds a custom
+ * gate whose matrix renders open). Needs the macOS app bundle; override
+ * with DSH_ASAR=/path/to/app.asar.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -118,14 +118,26 @@ const MOCK = {
 	status: { configured: true, token: { ref: "GITHUB_TOKEN", source: "store", masked: "••••abcd" }, user, rate, apiBase: "https://api.github.com", webBase: "https://github.com", fetchedAt: null, cached: { overview: false, repos: 0 }, gate },
 	overview: { user, repos, stats, fetchedAt: new Date(now - 60_000).toISOString(), warnings: [], truncated: null, rate },
 	policy: {
-		policy: { version: 1, enabled: true, default: DEFAULT_RULE, repos: { "acme/platform": { push: "allow", pullRequest: "allow" }, "omega/*": { merge: "deny" } } },
+		policy: { version: 1, enabled: true, default: DEFAULT_RULE, repos: { "acme/platform": { gate: "open" }, "omega/*": { gate: "locked" }, "octocat/website": { gate: "custom", push: "allow", merge: "ask" } } },
 		audit: [
 			{ at: now - 5 * 60_000, sessionId: "sess-0123456789abcdef0123456789abcdef", tool: "bash", excerpt: "git push origin main", ops: [{ action: "protectedPush", repo: "acme/platform", branch: "main", decision: "deny", source: "default" }], decision: "deny" },
 			{ at: now - 64 * 60_000, sessionId: "sess-0123456789abcdef0123456789abcdef", tool: "bash", excerpt: "git push -u origin feat/push-policy && gh pr create --title 'feat: push policy' --body '...'", ops: [{ action: "push", repo: "octocat/dotfiles", branch: "feat/push-policy", decision: "allow", source: "default" }, { action: "pullRequest", repo: "octocat/dotfiles", branch: null, decision: "ask", source: "default" }], decision: "ask" },
 			{ at: now - 3 * 36e5, sessionId: null, tool: "pwsh", excerpt: "gh pr merge 12 --squash --repo acme/platform", ops: [{ action: "merge", repo: "acme/platform", branch: null, decision: "deny", source: "default" }], decision: "deny" },
 		],
 		loadWarning: null,
-		meta: { actions: ACTIONS, levels: ["allow", "ask", "deny"], protectedBranches: ["main", "master"], hosts: ["github.com"], policyFile: "github-explorer/policy.json" },
+		meta: {
+			actions: ACTIONS,
+			levels: ["allow", "ask", "deny"],
+			presets: [
+				{ id: "open", zh: "放行", en: "Open", description: { zh: "不询问：所有 GitHub 写操作直接允许", en: "No prompts: every GitHub write is allowed" }, levels: Object.fromEntries(ACTIONS.map((action) => [action, "allow"])) },
+				{ id: "guarded", zh: "需要允许", en: "Ask first", description: { zh: "推送与 PR 先询问；推默认分支、强推、合并、发版、管理拒绝", en: "Pushes and pull requests ask; protected pushes, force pushes, merges, releases, and admin are denied" }, levels: DEFAULT_RULE },
+				{ id: "locked", zh: "禁止", en: "Locked", description: { zh: "所有 GitHub 写操作拒绝", en: "Every GitHub write is denied" }, levels: Object.fromEntries(ACTIONS.map((action) => [action, "deny"])) },
+				{ id: "custom", zh: "自定义", en: "Custom", description: { zh: "逐项设置 7 类操作", en: "Set each of the seven operations" }, levels: null },
+			],
+			protectedBranches: ["main", "master"],
+			hosts: ["github.com"],
+			policyFile: "github-explorer/policy.json",
+		},
 		gate,
 	},
 };
@@ -255,7 +267,7 @@ body.debug #log{display:block}
     };
     if (target === "policy") clickWhen('[data-github-explorer="policy-button"]');
     else if (target === "detail") clickWhen('[data-github-explorer="repo"][data-repo="acme/platform"]');
-    else if (target === "overrides") clickWhen('[data-github-explorer="policy-button"]', () => clickWhen('[data-github-explorer="override"][data-repo="acme/platform"] [aria-expanded]'));
+    else if (target === "overrides") clickWhen('[data-github-explorer="policy-button"]');
     log("view: " + (target ?? "list"));
   } catch (e) { __harness.errors.push("mount: " + (e && e.stack || e)); log("MOUNT FAILED: " + (e && e.message || e)); }
 })();

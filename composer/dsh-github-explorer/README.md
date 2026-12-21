@@ -4,7 +4,7 @@
 
 > 一个用于 DSH 的插件，用于在侧边栏插件和自动化任务旁边浏览你的 GitHub 仓库——个人及组织所属——的可见性、你的权限角色、协作者、星标/复刻/问题以及最近推送。
 
-自 **1.1** 起，它还是 **DSH 的 GitHub 推送权限管理器**：面板里的「推送权限」决定 DSH（Agent）在执行 `git push`、`gh pr merge` 这类 GitHub 写操作之前会被放行、弹卡询问还是拒绝；bundle 同时挂载一个权限感知的 `github` 技能和 `github_permission` 查询工具。浏览部分仍然只读——它自己不会修改 GitHub 上的任何内容。
+自 **1.1** 起，它还是 **DSH 的 GitHub 推送权限管理器**，1.2 起以**仓库为主体**配置：给某个仓库（或整个组织 `owner/*`）选一种门禁——放行 / 需要允许 / 禁止 / 自定义——DSH（Agent）在执行 `git push`、`gh pr merge` 这类 GitHub 写操作之前就按它放行、弹卡询问或拒绝；bundle 同时挂载一个权限感知的 `github` 技能和 `github_permission` 查询工具。浏览部分仍然只读——它自己不会修改 GitHub 上的任何内容。
 
 ## 功能
 
@@ -13,13 +13,14 @@
 - **仓库列表**：名称、描述、可见性徽章（Public / Private / Internal）、你的角色（Admin / Maintain / Write / Triage / Read）、Fork / 模板 / 已归档标记、主要语言、Stars、Forks、Issues、最近推送；支持搜索（名称、描述、语言、主题）、可见性过滤与排序（最近推送 / Stars / 名称）。
 - **仓库详情**：你的五项能力（管理员 / 维护 / 写入 / 分诊 / 读取）逐项亮灯；仓库信息（默认分支、许可证、大小、创建时间、最近推送、可一键复制的 HTTPS / SSH 克隆地址、主题）；协作者及其角色（组织团队单独标记）；**DSH 推送权限**卡——跟随默认规则，或为此仓库单独设置。
 - **令牌管理**：在面板里粘贴一次即可。令牌先在 GitHub 上探测再写入 DSH 凭据存储，页面只看到掩码与来源；可随时替换或断开。
-- **推送权限（1.1）**：
+- **推送权限（1.1，1.2 改为仓库为主体的门禁）**：
+  - **门禁类型**：每个仓库（或整个组织 `owner/*`）选一种——**放行**（全部允许）、**需要允许**（普通 push 与 PR 写操作询问，其余拒绝）、**禁止**（全部拒绝）、**自定义**（逐项设置 7 类操作：推送分支、推送到受保护分支、强推 / 删远端分支、PR 写操作、合并 PR、发版 / 推标签、仓库管理 / API 写；未设置的继承默认）。在仓库列表行、仓库详情页的「DSH 推送权限」卡、以及「推送权限」页的「仓库门禁」列表里都能直接切换。
+  - **默认门禁**：未单独设置的仓库按它处理（出厂为「需要允许」），也可一键换成放行 / 禁止或自定义。
   - **总开关**：关闭后门禁不拦截任何命令。
-  - **默认规则**：7 类操作各选「允许 / 询问 / 拒绝」——推送分支、推送到受保护分支、强推 / 删远端分支、PR 写操作、合并 PR、发版 / 推标签、仓库管理 / API 写。默认：普通 push 与 PR 写操作**询问**，其余**拒绝**。
-  - **按仓库覆盖**：为 `owner/repo` 或整个组织 `owner/*` 单独设置；没设的操作继承默认规则（仓库 → `owner/*` → 默认，逐项解析）。在仓库详情页也能一键切换。
   - **决策记录**：最近 100 次裁决（时间、操作、仓库@分支、命令、允许 / 询问 / 拒绝），可清空。
   - **运行状态**：门禁是否已挂载、`github_permission` 工具是否已注册、`github` 技能是否已挂载。
-- **`github` 技能（1.1）**：随 bundle 挂载到全局技能层，教 Agent 在门禁下工作——推送前先查 `github_permission`、`ask` 时等用户在卡片上确认、被拒（`GITHUB_PUSH_POLICY`）后不换写法重试而是请用户调整策略或手动执行——以及分支 → 提交 → 推送 → PR → CI → 合并的流程、提交规范与安全清单。改写自 MIT 开源的 [Arete-Consortium/ai-skills › github-operations](https://github.com/Arete-Consortium/ai-skills/blob/main/agents/integrations/github-operations/SKILL.md)（署名见 `skills/github/LICENSE-arete.txt`）。
+  - 解析顺序：仓库 → `owner/*` → 默认，逐项取值；拒绝说明会写明命中的门禁。
+- **`github` 技能（1.1）**：随 bundle 挂载到全局技能层，教 Agent 在门禁下工作——推送前先查 `github_permission`、`ask` 时等用户在卡片上确认、被拒（`GITHUB_PUSH_POLICY`）后不换写法重试而是请用户给仓库换门禁或手动执行——以及分支 → 提交 → 推送 → PR → CI → 合并的流程、提交规范与安全清单。改写自 MIT 开源的 [Arete-Consortium/ai-skills › github-operations](https://github.com/Arete-Consortium/ai-skills/blob/main/agents/integrations/github-operations/SKILL.md)（署名见 `skills/github/LICENSE-arete.txt`）。
 - 支持 GitHub Enterprise Server：把 `apiBase` 与 `webBase` 指向你的服务器。
 
 ## 使用
@@ -31,7 +32,7 @@
    - 要查看组织仓库的协作者列表，还需要 `read:org`（classic）或组织 *Members: Read-only*（fine-grained）；协作者列表本身只对拥有写入权限的仓库开放。
    - 也可以不粘贴，直接在启动 DSH 的环境里设置 `GITHUB_TOKEN`（见下方 `tokenRef`）。
 3. 列表按 Host 端缓存（默认 60 秒）提供；工具栏「刷新」强制重新拉取，页面打开期间每 5 分钟后台刷新。
-4. 推送权限不需要令牌：工具栏点「推送权限」即可配置。想免掉某个仓库的询问，在「按仓库覆盖」里加上它（输入框带仓库补全）并把「推送分支」「PR 写操作」设为允许；想禁止 Agent 碰某个组织，加 `org/*` 并全部拒绝。
+4. 推送权限不需要令牌：在仓库列表或「推送权限」页里给仓库选门禁即可。想免掉某个仓库的询问，把它设为「放行」；想禁止 Agent 碰某个组织，加 `org/*` 设为「禁止」；要精细控制就选「自定义」再逐项调。
 
 ## 门禁如何裁决
 
@@ -39,7 +40,7 @@ Host 监听 DSH 的 `tools/pre-execute`，只看 `bash` / `pwsh` 的 `command`�
 
 1. **解析**：按 shell 语义切分命令（引号、`;`、`&&`、`||`、`|`、换行、`$(…)`），剥掉 `sudo` / `env` /`time` / `command` 前缀，展开 `bash -c "…"` / `eval "…"`，跟踪 `cd` 与 `git -C`。识别 `git push`（refspec、`--force` / `-f` / `--force-with-lease` / `+ref`、`--delete`、`--tags`、`--all` / `--mirror`、`--dry-run`）与 `gh` 子命令（`pr` / `release` / `repo` / `secret` / `variable` / `workflow` / `run` / `label` / `gist` / `ruleset` / `api -X …`，`-R` / `--repo` 指定仓库；未识别的 `gh` 子命令按仓库管理处理）。
 2. **定位**：`git push` 与未带 `--repo` 的 `gh` 通过 `git remote get-url` 解析目标仓库（ssh / https / 企业版主机；URL 里的凭据会被丢弃、不落日志），`rev-parse --abbrev-ref HEAD` 取当前分支，远端 `HEAD` 或面板缓存的默认分支判定「受保护分支」。
-3. **裁决**：每个操作按策略得到允许 / 询问 / 拒绝，取最严者。**拒绝**立即返回，命令不执行，错误带 `code: GITHUB_PUSH_POLICY` 与中英双语说明；**询问**先让下游（沙箱、其他门禁）裁决，再弹出 DSH 审批卡片——若该会话的审批策略为 `never`（无法弹卡），转为拒绝并说明原因；**允许**继续下游流程。只读命令（`git status` / `fetch` / `pull`、`git push --dry-run`、`gh pr view` / `checks`）与非 GitHub 远程不记录、不拦截。
+3. **裁决**：每个操作按仓库的门禁（仓库 → `owner/*` → 默认门禁）得到允许 / 询问 / 拒绝，取最严者。**拒绝**立即返回，命令不执行，错误带 `code: GITHUB_PUSH_POLICY` 与中英双语说明；**询问**先让下游（沙箱、其他门禁）裁决，再弹出 DSH 审批卡片——若该会话的审批策略为 `never`（无法弹卡），转为拒绝并说明原因；**允许**继续下游流程。只读命令（`git status` / `fetch` / `pull`、`git push --dry-run`、`gh pr view` / `checks`）与非 GitHub 远程不记录、不拦截。
 
 `github_permission(operation, repo?, branch?)` 用同一份策略回答「这个操作会被允许、询问还是拒绝」，供 Agent 在执行前自查。
 
@@ -103,7 +104,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\export-steamtools-ca
 ## 排障：门禁没拦 / 拦错了
 
 - 「推送权限」页顶部的运行状态显示门禁**未挂载**：本 Host 没有事件总线或 `tools` 服务（极简 profile），门禁不生效，其余功能照常。
-- 推送被拒但你想放行：看错误里的 `action=level@repo/branch`（如 `protectedPush=deny@acme/platform/main`），到「按仓库覆盖」加对应仓库（或 `owner/*`）把该操作改为允许 / 询问。
+- 推送被拒但你想放行：看错误里的 `action=level@repo/branch` 与门禁名（如 `protectedPush=deny@acme/platform/main`，门禁「需要允许」），给该仓库（或 `owner/*`）换成「放行」，或选「自定义」只放开那一项。
 - 该询问却直接被拒且提示「审批策略为 never」：该会话关闭了审批弹窗；在会话里开启审批，或在策略里把该操作改为允许。
 - 同一目录刚改过远程：缓存 30 秒；稍等或在面板里改一次策略后再试。
 - 命令里有 `cd x && git push`：按 `cd` 之后的目录解析；`git -C <path> push` 同理。
@@ -117,7 +118,7 @@ node test/browser/harness.mjs   # 构建真实 React + 真实 client.js 的 file
 
 - `index.js` Host 半边：配置、凭据解析、缓存、同源 JSON 路由、`tools/pre-execute` 门禁、`github_permission` 工具、技能注册。
 - `lib/github.js`：GitHub REST 客户端与视图模型归一化（纯函数、fetch 可注入）。
-- `lib/policy.js`：策略模型、shell 命令解析（`git push` / `gh` / 程序文本）、裁决（纯函数）。
+- `lib/policy.js`：策略模型（门禁预设 `GATES` 与逐项级别）、shell 命令解析（`git push` / `gh` / 程序文本）、裁决（纯函数）。
 - `lib/store.js`：策略与决策记录的 JSON 持久化（原子写、防抖 flush）。
 - `lib/git-remote.js`：远程 URL 解析与 git 探测（可注入 `execFile`，带缓存）。
 - `client.js` Client 半边：侧边栏图标、`main` 面板页面（列表 / 详情 / 推送权限）、样式与字典（`dgh-` 前缀，仅主题 token）。

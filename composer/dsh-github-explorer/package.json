@@ -1,9 +1,9 @@
 {
   "name": "dsh-github-explorer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "GitHub 仓库浏览器与 DSH 推送权限管理器：左侧栏「插件」「自动化任务」旁新增 GitHub 面板，图形化浏览个人与组织仓库——可见性、你的权限角色、协作者、Stars/Forks/Issues 与最近推送；面板里的「推送权限」设置总开关、默认规则与按仓库/组织覆盖，Host 在 Agent 执行 git push / gh pr 等命令前按策略允许、询问或拒绝并记录裁决；随 bundle 挂载 github 技能与 github_permission 查询工具；令牌存入 DSH 凭据存储。A GitHub panel in the sidebar that lists personal and organization repositories with visibility, your permission role, collaborators, stars, forks and recent pushes, and manages DSH's GitHub push policy: a master switch, the default rule, and per-repository or owner/* overrides decide whether git push, gh pr, and similar commands are allowed, asked, or denied before they run, with every decision logged; the bundle mounts the github skill and the github_permission query tool; the token lives in the DSH credential store.",
+  "description": "GitHub 仓库浏览器与 DSH 推送权限管理器：左侧栏「插件」「自动化任务」旁新增 GitHub 面板，图形化浏览个人与组织仓库——可见性、你的权限角色、协作者、Stars/Forks/Issues 与最近推送；面板里的「推送权限」以仓库为主体：每个仓库或整个组织选一种门禁（放行 / 需要允许 / 禁止 / 自定义），另有总开关与默认门禁，Host 在 Agent 执行 git push / gh pr 等命令前按策略允许、询问或拒绝并记录裁决；随 bundle 挂载 github 技能与 github_permission 查询工具；令牌存入 DSH 凭据存储。A GitHub panel in the sidebar that lists personal and organization repositories with visibility, your permission role, collaborators, stars, forks and recent pushes, and manages DSH's GitHub push policy: repository-first — each repository or owner/* picks a gate (Open / Ask first / Locked / Custom), beside a master switch and the default gate — decides whether git push, gh pr, and similar commands are allowed, asked, or denied before they run, with every decision logged; the bundle mounts the github skill and the github_permission query tool; the token lives in the DSH credential store.",
   "license": "MIT",
   "engines": {
     "dsh": "^0.3.0-rc.4"

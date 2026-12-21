@@ -478,3 +478,32 @@ test("createStore loads, saves, and clears the policy through the route and keep
 	assert.deepEqual(store.source.getSnapshot().policy.value.audit, []);
 	assert.deepEqual(store.source.getSnapshot().overview.value, null, "policy traffic never touches the repository list");
 });
+
+test("gate helpers set a repository's gate, infer the default's gate, and never mutate the input", () => {
+	const { exports: mod } = materialize();
+	const PRESETS = [
+		{ id: "open", zh: "放行", en: "Open", description: { zh: "不询问", en: "no prompts" }, levels: { push: "allow", protectedPush: "allow", forcePush: "allow", pullRequest: "allow", merge: "allow", release: "allow", admin: "allow" } },
+		{ id: "guarded", zh: "需要允许", en: "Ask first", description: { zh: "先问", en: "asks" }, levels: { ...POLICY.default } },
+		{ id: "locked", zh: "禁止", en: "Locked", description: { zh: "全拒", en: "denies" }, levels: { push: "deny", protectedPush: "deny", forcePush: "deny", pullRequest: "deny", merge: "deny", release: "deny", admin: "deny" } },
+		{ id: "custom", zh: "自定义", en: "Custom", description: { zh: "逐项", en: "each" }, levels: null },
+	];
+	assert.equal(mod.repoGate(POLICY, "acme/platform"), "custom", "an override with only levels reads as custom");
+	assert.equal(mod.repoGate({ repos: { "a/b": { gate: "open" } } }, "a/b"), "open");
+	assert.equal(mod.repoGate(POLICY, "omega/tool"), null, "no override follows the default");
+	assert.equal(mod.repoGate(POLICY, "a/*"), null);
+	assert.equal(mod.matchingGate(POLICY.default, PRESETS), "guarded");
+	assert.equal(mod.matchingGate(PRESETS[0].levels, PRESETS), "open");
+	assert.equal(mod.matchingGate({ ...POLICY.default, merge: "allow" }, PRESETS), "custom");
+	assert.equal(mod.matchingGate(POLICY.default, []), "custom", "without presets nothing matches");
+	const opened = mod.withGate(POLICY, "omega/tool", "open");
+	assert.deepEqual(opened.repos["omega/tool"], { gate: "open" }, "a preset replaces whatever the override held");
+	assert.equal(POLICY.repos["omega/tool"], undefined);
+	assert.deepEqual(mod.withGate(POLICY, "acme/platform", "locked").repos["acme/platform"], { gate: "locked" });
+	assert.deepEqual(mod.withGate(opened, "omega/tool", "default").repos["omega/tool"], undefined, "back to default removes the override");
+	const custom = mod.withGate(POLICY, "acme/platform", "custom");
+	assert.deepEqual(custom.repos["acme/platform"], { gate: "custom", push: "allow" }, "going custom keeps the levels it already had");
+	assert.deepEqual(mod.withGate(POLICY, "omega/tool", "custom").repos["omega/tool"], { gate: "custom" }, "a fresh custom starts empty");
+	assert.deepEqual(mod.setDefaultGate(POLICY, PRESETS, "locked").default, PRESETS[2].levels);
+	assert.equal(mod.setDefaultGate(POLICY, PRESETS, "custom"), POLICY, "custom leaves the default rule to the matrix");
+	assert.equal(POLICY.default.merge, "deny");
+});

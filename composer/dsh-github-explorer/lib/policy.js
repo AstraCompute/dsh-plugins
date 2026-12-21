@@ -30,6 +30,29 @@ export const DEFAULT_POLICY = Object.freeze({
 	repos: Object.freeze({}),
 });
 
+const allOf = (level) => Object.freeze(Object.fromEntries(ACTIONS.map((action) => [action, level])));
+
+/**
+ * The named gates a repository can be set to — the repo-first vocabulary the
+ * page offers. Each gate expands to a complete rule; `custom` carries no
+ * levels of its own and means "whatever the override sets per operation".
+ */
+export const GATES = Object.freeze([
+	Object.freeze({ id: "open", zh: "放行", en: "Open", description: Object.freeze({ zh: "不询问：所有 GitHub 写操作直接允许", en: "No prompts: every GitHub write is allowed" }), levels: allOf("allow") }),
+	Object.freeze({ id: "guarded", zh: "需要允许", en: "Ask first", description: Object.freeze({ zh: "推送与 PR 先询问；推默认分支、强推、合并、发版、管理拒绝", en: "Pushes and pull requests ask; protected pushes, force pushes, merges, releases, and admin are denied" }), levels: Object.freeze({ ...DEFAULT_POLICY.default }) }),
+	Object.freeze({ id: "locked", zh: "禁止", en: "Locked", description: Object.freeze({ zh: "所有 GitHub 写操作拒绝", en: "Every GitHub write is denied" }), levels: allOf("deny") }),
+	Object.freeze({ id: "custom", zh: "自定义", en: "Custom", description: Object.freeze({ zh: "逐项设置 7 类操作", en: "Set each of the seven operations" }), levels: null }),
+]);
+export const GATE_IDS = Object.freeze(GATES.map((gate) => gate.id));
+const gateById = (id) => GATES.find((gate) => gate.id === id) ?? null;
+/** The complete levels of a named gate, or null for `custom` / unknown ids. */
+export const gateLevels = (id) => gateById(id)?.levels ?? null;
+/** The gate whose levels equal a complete rule exactly, or `custom` when none does. */
+export function matchingGate(levels) {
+	for (const gate of GATES) if (gate.levels !== null && ACTIONS.every((action) => gate.levels[action] === levels?.[action])) return gate.id;
+	return "custom";
+}
+
 export const ACTION_LABEL = Object.freeze({
 	push: { zh: "推送分支", en: "push a branch" },
 	protectedPush: { zh: "推送到受保护分支", en: "push to a protected branch" },
@@ -94,8 +117,12 @@ export function normalizePolicy(value) {
 		if (!REPO_KEY.test(lowered)) throw new PolicyError("INVALID_REPO_KEY", "repos." + key + " must look like owner/repo or owner/*");
 		if (!isPlainObject(raw)) throw new PolicyError("INVALID_REPO_RULE", "repos." + key + " must be an object");
 		const rule = normalizeRule(raw, defaults, "repos." + lowered);
-		// Keep only the actions the override actually sets; the rest inherit.
+		// Keep the gate plus only the actions the override actually sets; the rest inherit.
 		const override = {};
+		if (raw.gate !== undefined) {
+			if (!GATE_IDS.includes(raw.gate)) throw new PolicyError("INVALID_GATE", "repos." + key + ".gate must be one of " + GATE_IDS.join("/"));
+			override.gate = raw.gate;
+		}
 		for (const action of ACTIONS) if (raw[action] !== undefined) override[action] = rule[action];
 		if (Object.keys(override).length > 0) repos[lowered] = override;
 	}
@@ -110,16 +137,31 @@ export function normalizePolicy(value) {
  * repository override for a level it never set.
  */
 export function effectiveRule(policy, repo) {
-	const defaults = { rule: { ...policy.default }, source: "default", sources: Object.fromEntries(ACTIONS.map((action) => [action, "default"])) };
+	// The default rule is a gate too: name the preset it equals, or `custom`.
+	const defaultGate = matchingGate(policy.default);
+	const defaults = { rule: { ...policy.default }, source: "default", sources: Object.fromEntries(ACTIONS.map((action) => [action, "default"])), gate: defaultGate, gates: Object.fromEntries(ACTIONS.map((action) => [action, defaultGate])) };
 	if (typeof repo !== "string" || repo === "") return defaults;
 	const key = repo.toLowerCase();
 	const own = policy.repos[key];
 	const owner = policy.repos[key.split("/")[0] + "/*"];
 	if (!isPlainObject(own) && !isPlainObject(owner)) return defaults;
-	const rule = { ...policy.default, ...(isPlainObject(owner) ? owner : {}), ...(isPlainObject(own) ? own : {}) };
+	// A named gate expands to all seven levels; explicit levels on the same override win over it.
+	const expand = (override) => {
+		if (!isPlainObject(override)) return {};
+		const preset = override.gate !== undefined && override.gate !== "custom" ? gateLevels(override.gate) : null;
+		const { gate: _named, ...levels } = override;
+		return { ...(preset ?? {}), ...levels };
+	};
+	const ownLevels = expand(own);
+	const ownerLevels = expand(owner);
+	const rule = { ...policy.default, ...ownerLevels, ...ownLevels };
 	const sources = {};
-	for (const action of ACTIONS) sources[action] = isPlainObject(own) && own[action] !== undefined ? "repo" : isPlainObject(owner) && owner[action] !== undefined ? "owner" : "default";
-	return { rule, source: isPlainObject(own) ? "repo" : "owner", sources };
+	for (const action of ACTIONS) sources[action] = ownLevels[action] !== undefined ? "repo" : ownerLevels[action] !== undefined ? "owner" : "default";
+	const gate = (isPlainObject(own) && own.gate) || (isPlainObject(owner) && owner.gate) || matchingGate(rule);
+	// Per operation, the gate behind its level: an override's named gate, `custom` when it only carries levels, else the default's.
+	const gates = {};
+	for (const action of ACTIONS) gates[action] = sources[action] === "repo" ? own.gate ?? "custom" : sources[action] === "owner" ? owner.gate ?? "custom" : defaultGate;
+	return { rule, source: isPlainObject(own) ? "repo" : "owner", sources, gate, gates };
 }
 
 /** The most severe of several decisions; the first one wins ties so the message names the first operation. */
@@ -725,18 +767,21 @@ export function resolveAction(op, context = {}) {
 	return "push";
 }
 
-function describe({ decision, action, level, source, repo, branch, op, github, unresolved }) {
+function describe({ decision, action, level, source, repo, branch, op, gate, unresolved }) {
 	const label = ACTION_LABEL[action] ?? { zh: action, en: action };
 	const target = repo ? repo + (branch ? "@" + branch : "") : "未知仓库" + (branch ? "@" + branch : "");
 	const targetEn = repo ? target : "unknown repository" + (branch ? "@" + branch : "");
 	const via = source === "repo" ? "该仓库的覆盖规则" : source === "owner" ? "所属组织的覆盖规则" : "默认规则";
 	const viaEn = source === "repo" ? "this repository's override" : source === "owner" ? "the organization override" : "the default rule";
+	const named = gate && gate !== "custom" ? gateById(gate) : null;
+	const gateNote = named ? "，门禁「" + named.zh + "」" : "";
+	const gateNoteEn = named ? ", gate " + JSON.stringify(named.en) : "";
 	const excerpt = op?.excerpt ? "命令：" + op.excerpt : "";
 	const excerptEn = op?.excerpt ? "Command: " + op.excerpt : "";
 	if (decision === "deny") {
 		return {
-			zh: `GitHub 推送权限已拒绝「${label.zh}」（${target}，${via}=${LEVEL_LABEL[level ?? "deny"].zh}）。${excerpt} 不要换写法重试；如需放行，请用户在左侧栏 GitHub 面板 →「推送权限」里调整该仓库或默认规则，或由用户手动执行。`,
-			en: `GitHub push policy denied ${label.en} (${targetEn}; ${viaEn} = ${LEVEL_LABEL[level ?? "deny"].en}). ${excerptEn} Do not retry another way; to permit it, ask the user to adjust the repository or default rule in the GitHub panel → Push policy, or to run it themselves.`,
+			zh: `GitHub 推送权限已拒绝「${label.zh}」（${target}，${via}=${LEVEL_LABEL[level ?? "deny"].zh}${gateNote}）。${excerpt} 不要换写法重试；如需放行，请用户在左侧栏 GitHub 面板 →「推送权限」里调整该仓库的门禁或默认规则，或由用户手动执行。`,
+			en: `GitHub push policy denied ${label.en} (${targetEn}; ${viaEn} = ${LEVEL_LABEL[level ?? "deny"].en}${gateNoteEn}). ${excerptEn} Do not retry another way; to permit it, ask the user to change the repository's gate or the default rule in the GitHub panel → Push policy, or to run it themselves.`,
 		};
 	}
 	if (decision === "ask") {
@@ -747,7 +792,7 @@ function describe({ decision, action, level, source, repo, branch, op, github, u
 			en: `DSH is about to ${label.en} (${targetEn}). ${excerptEn} ${noteEn}Allow it?`,
 		};
 	}
-	return { zh: `按${via}放行（${LEVEL_LABEL[level ?? "allow"].zh}）。`, en: `Allowed by ${viaEn} (${LEVEL_LABEL[level ?? "allow"].en}).` };
+	return { zh: `按${via}放行（${LEVEL_LABEL[level ?? "allow"].zh}${gateNote}）。`, en: `Allowed by ${viaEn} (${LEVEL_LABEL[level ?? "allow"].en}${gateNoteEn}).` };
 }
 
 /**
@@ -763,7 +808,7 @@ export function decide(policy, op, context = {}) {
 	const base = { action, repo, branch, tool: op.tool, excerpt: op.excerpt, unknownCommand: op.unknown === true };
 	if (action === "read") return { ...base, decision: "allow", level: "allow", source: "read", reason: { zh: "只读操作。", en: "Read-only operation." } };
 	if (context.github === false) return { ...base, decision: "allow", level: "allow", source: "out-of-scope", reason: { zh: "远程不是 GitHub，不在本策略范围内。", en: "The remote is not GitHub; outside this policy." } };
-	const { rule, sources } = effectiveRule(policy, repo);
+	const { rule, sources, gate, gates } = effectiveRule(policy, repo);
 	const level = rule[action];
 	const decision = level;
 	const source = sources[action];
@@ -772,6 +817,8 @@ export function decide(policy, op, context = {}) {
 		decision,
 		level,
 		source,
-		reason: describe({ decision, action, level, source, repo, branch, op, unresolved: repo === null }),
+		gate,
+		gateOfAction: gates[action],
+		reason: describe({ decision, action, level, source, repo, branch, op, gate: gates[action], unresolved: repo === null }),
 	};
 }

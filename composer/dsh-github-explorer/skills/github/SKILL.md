@@ -21,14 +21,14 @@ Host 插件 `dsh-github-explorer` 监听每一条 shell 命令，对下面 7 类
 | `release` 发版 / 推标签 | `gh release create/upload/delete/edit`、`git push --tags` | 拒绝 |
 | `admin` 仓库管理 / API 写 | `gh repo delete/rename/edit/…`、`gh secret|variable|workflow|gist|ruleset`、`gh api -X POST…`、未识别的 `gh` 子命令 | 拒绝 |
 
-策略按 **仓库覆盖 → `owner/*` 覆盖 → 默认规则** 逐项解析；用户可以在 GitHub 面板里给某个仓库放宽（例如「这个仓库 push 允许」）或收紧。只读命令（`git fetch/pull/status`、`gh pr view/list/checks`、`gh issue …`）不受门禁影响。
+用户以**仓库为主体**配置：每个仓库（或整个组织 `owner/*`）选一种门禁——**放行**（全部允许）、**需要允许**（上表默认）、**禁止**（全部拒绝）、**自定义**（逐项）；没选的仓库跟随「默认门禁」。解析顺序：仓库 → `owner/*` → 默认，逐项取值；拒绝说明里会写明命中的是哪种门禁。只读命令（`git fetch/pull/status`、`gh pr view/list/checks`、`gh issue …`）不受门禁影响。
 
 **在执行前确认**：调用 `github_permission(operation, repo?, branch?)` 会返回该操作的 `decision`（allow / ask / deny）、生效层级与原因。写操作之前先查一次，比被拒后再解释更省步骤。
 
 **遇到裁决时**：
 
 - `ask`：DSH 会弹出确认卡片，等用户点允许或拒绝。不要在等待期间换别的命令试探。
-- `deny`：工具结果会带 `code: GITHUB_PUSH_POLICY` 与一段说明。**不要换写法重试**（换 shell、加 `sudo`、改用 `gh api`、拆成脚本等都属于绕过，会被同样的策略或 DSH 沙箱拒绝）。正确做法：把拒绝原因转述给用户，并提出两条路——请用户在左侧栏 **GitHub 面板 → 推送权限** 调整该仓库/默认规则，或由用户自己手动执行这条命令。
+- `deny`：工具结果会带 `code: GITHUB_PUSH_POLICY` 与一段说明（含命中的门禁）。**不要换写法重试**（换 shell、加 `sudo`、改用 `gh api`、拆成脚本等都属于绕过，会被同样的策略或 DSH 沙箱拒绝）。正确做法：把拒绝原因转述给用户，并提出两条路——请用户在左侧栏 **GitHub 面板 → 推送权限**（或该仓库详情页的「DSH 推送权限」卡）给这个仓库换个门禁，或由用户自己手动执行这条命令。
 - 查询显示 `enabled: false`：总开关关闭，门禁不生效，但下文的流程与安全规则仍然适用。
 
 ## 2. 标准流程

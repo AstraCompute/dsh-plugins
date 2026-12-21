@@ -130,8 +130,8 @@ test("the gate denies a protected push before dispatch, with both languages and 
 	assert.equal(decision.info.code, GATE_INFO.code);
 	assert.equal(decision.info.name, GATE_INFO.name);
 	assert.equal(decision.info.reason, "protectedPush=deny@acme/platform/main");
-	assert.match(decision.reason, /GitHub 推送权限已拒绝「推送到受保护分支」（acme\/platform@main，默认规则=拒绝）/);
-	assert.match(decision.reason, /GitHub push policy denied push to a protected branch/);
+	assert.match(decision.reason, /GitHub 推送权限已拒绝「推送到受保护分支」（acme\/platform@main，默认规则=拒绝，门禁「需要允许」）/);
+	assert.match(decision.reason, /GitHub push policy denied push to a protected branch \(acme\/platform@main; the default rule = deny, gate "Ask first"\)/);
 	assert.match(decision.reason, /不要换写法重试/);
 	assert.equal(next.calls.length, 0, "a denial never reaches the tool");
 	assert.equal(store.get().audit.length, 1);
