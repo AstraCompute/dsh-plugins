@@ -499,7 +499,11 @@ test("gate helpers set a repository's gate, infer the default's gate, and never 
 	assert.deepEqual(opened.repos["omega/tool"], { gate: "open" }, "a preset replaces whatever the override held");
 	assert.equal(POLICY.repos["omega/tool"], undefined);
 	assert.deepEqual(mod.withGate(POLICY, "acme/platform", "locked").repos["acme/platform"], { gate: "locked" });
-	assert.deepEqual(mod.withGate(opened, "omega/tool", "default").repos["omega/tool"], undefined, "back to default removes the override");
+	assert.deepEqual(mod.withGate(opened, "omega/tool", "default").repos["omega/tool"], { gate: "default" }, "following the default keeps the row listed");
+	assert.deepEqual(mod.withGate({ repos: { "a/b": { gate: "custom", push: "deny" } } }, "a/b", "default").repos["a/b"], { gate: "default" }, "dormant levels are dropped when the row follows the default");
+	assert.deepEqual(mod.removeGate(opened, "omega/tool").repos["omega/tool"], undefined, "Remove deletes the row");
+	assert.equal(mod.repoGate({ repos: { "omega/tool": { gate: "default" } } }, "omega/tool"), "default");
+	assert.equal(mod.repoGate({ repos: {} }, "omega/tool"), null, "unlisted reads as null so the badge says default");
 	const custom = mod.withGate(POLICY, "acme/platform", "custom");
 	assert.deepEqual(custom.repos["acme/platform"], { gate: "custom", push: "allow" }, "going custom keeps the levels it already had");
 	assert.deepEqual(mod.withGate(POLICY, "omega/tool", "custom").repos["omega/tool"], { gate: "custom" }, "a fresh custom starts empty");

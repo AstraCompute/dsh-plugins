@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
 		const { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-21.02";
+		const BUILD = "2026-12-21.03";
 		const NS = "github-explorer";
 		const ROUTE = "/dsh-github-explorer";
 		/** The id shared by the sidebar entry and the main panel it opens. */
@@ -186,6 +186,8 @@ window.__ModuleLoader__.load({
 .dgh-seg .dgh-chip[aria-pressed=true][data-gate=default]{color:var(--dsw-alias-label-primary);background:var(--dsw-alias-interactive-bg-active);border-color:var(--dsw-alias-border-l3)}
 .dgh-badge[data-kind=gate]{color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-interactive-bg-hover);border-color:transparent}
 .dgh-gateDesc{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
+.dgh-savedFlash{color:var(--dsw-alias-state-success-primary);font-size:12px;line-height:18px;animation:dgh-saved 1.6s ease forwards}
+@keyframes dgh-saved{0%,70%{opacity:1}100%{opacity:0}}
 .dgh-matrix{display:flex;flex-direction:column;margin:0;min-width:0}
 .dgh-matrixRow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;box-sizing:border-box;min-height:44px;padding:8px 2px;border-bottom:.5px solid var(--dsw-alias-border-l2)}
 .dgh-matrixRow:last-child{border-bottom:0}
@@ -220,7 +222,7 @@ window.__ModuleLoader__.load({
 .dgh-overrideName{font-size:13px;line-height:20px;font-weight:500;overflow-wrap:anywhere;min-width:0}
 .dgh-statusLine{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);font-variant-numeric:tabular-nums}
 .dgh-statusLine .dgh-metaItem[data-on=true] .dgh-dot{background:var(--dsw-alias-state-success-primary)}
-@media (prefers-reduced-motion:reduce){.dgh-switchTrack,.dgh-switchTrack::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.dgh-switchTrack,.dgh-switchTrack::after{transition:none}.dgh-savedFlash{animation:none;opacity:0}}
 `.replaceAll(/^\t\t/gm, "");
 
 		function ensureStyle() {
@@ -376,13 +378,15 @@ window.__ModuleLoader__.load({
 		"policy.defaults": "默认规则",
 		"policy.defaultsHint": "适用于没有单独覆盖的仓库与组织。",
 		"policy.overrides": "仓库门禁",
-		"policy.repoGatesHint": "以仓库为主体：为某个仓库（owner/repo）或整个组织（owner/*）选一种门禁——放行、需要允许、禁止；只有「自定义」才需要逐项设置，未设置的操作继承默认规则。",
+		"policy.repoGatesHint": "以仓库为主体：为某个仓库（owner/repo）或整个组织（owner/*）选一种门禁——放行、需要允许、禁止；只有「自定义」才需要逐项设置。「跟随默认规则」保留条目但不生效，点「移除」才删除。",
 		"policy.overridesHint": "为某个仓库（owner/repo）或整个组织（owner/*）选一种门禁；只有「自定义」需要逐项设置。",
 		"policy.overridesEmpty": "还没有仓库设置自己的门禁。所有仓库都按默认门禁处理。",
 		"policy.addOverride": "添加仓库",
 		"policy.defaultGate": "默认门禁",
 		"policy.defaultGateHint": "未单独设置门禁的仓库都按它处理；选「自定义」后逐项调整下方矩阵。",
 		"policy.gateOf": "{repo} 的门禁",
+		"policy.removeGate": "移除",
+		"policy.followHint": "跟随默认规则：这个仓库按默认门禁（及其 owner/* 门禁）处理，条目保留在列表里；点「移除」才会删除。",
 		"policy.customHint": "自定义：逐项设置 7 类操作；未设置的操作继承默认规则。",
 		"repo.gate": "门禁 {gate}",
 		"repo.gateDefault": "默认",
@@ -566,13 +570,15 @@ window.__ModuleLoader__.load({
 		"policy.defaults": "Default rule",
 		"policy.defaultsHint": "Applies to every repository and organization without an override.",
 		"policy.overrides": "Repository gates",
-		"policy.repoGatesHint": "Repository first: pick a gate for one repository (owner/repo) or a whole organization (owner/*) — Open, Ask first, or Locked; only Custom needs per-operation levels, and unset operations inherit the default.",
+		"policy.repoGatesHint": "Repository first: pick a gate for one repository (owner/repo) or a whole organization (owner/*) — Open, Ask first, or Locked; only Custom needs per-operation levels. Follow the default keeps the row but applies nothing; Remove deletes it.",
 		"policy.overridesHint": "Pick a gate for one repository (owner/repo) or a whole organization (owner/*); only Custom needs per-operation levels.",
 		"policy.overridesEmpty": "No repository has its own gate yet. Every repository follows the default gate.",
 		"policy.addOverride": "Add repository",
 		"policy.defaultGate": "Default gate",
 		"policy.defaultGateHint": "Repositories without their own gate follow it; choose Custom and adjust the matrix below operation by operation.",
 		"policy.gateOf": "Gate for {repo}",
+		"policy.removeGate": "Remove",
+		"policy.followHint": "Follows the default rule: this repository goes by the default gate (and its owner/* gate) while its row stays listed; press Remove to delete it.",
 		"policy.customHint": "Custom: set each of the seven operations; unset operations inherit the default rule.",
 		"repo.gate": "Gate {gate}",
 		"repo.gateDefault": "default",
@@ -830,14 +836,19 @@ window.__ModuleLoader__.load({
 			return hit ? hit.id : "custom";
 		}
 
-		/** A new policy with one repository set to a named gate; `default` removes its override, `custom` keeps levels it already had. */
+		/** A new policy with one repository set to a gate; `default` keeps the row listed as following the default, `custom` keeps levels it already had. */
 		function withGate(policy, key, gate) {
-			if (gate === "default") return withoutOverride(policy, key);
 			const current = policy?.repos?.[key];
+			if (gate === "default") return { ...(policy ?? {}), repos: { ...(policy?.repos ?? {}), [key]: { gate: "default" } } };
 			// An override without a gate is custom by inference (it carries levels), so its levels survive.
 			const base = current && (current.gate === undefined || current.gate === "custom") ? current : {};
 			const override = gate === "custom" ? { ...base, gate: "custom" } : { gate };
 			return { ...(policy ?? {}), repos: { ...(policy?.repos ?? {}), [key]: override } };
+		}
+
+		/** A new policy without one repository's entry; the same document when the key is absent. */
+		function removeGate(policy, key) {
+			return withoutOverride(policy, key);
 		}
 
 		/** A new policy whose default rule equals a named gate's preset; `custom` returns the same document. */
@@ -1469,7 +1480,7 @@ window.__ModuleLoader__.load({
 			return h("div", null, h("dt", null, label), h("dd", null, children));
 		}
 
-		function RepoDetail({ tr, detail, fallback, webBase, onBack, now, policy, actions, onNotice }) {
+		function RepoDetail({ tr, detail, fallback, webBase, onBack, now, policy, actions }) {
 			// While the detail loads, the overview's copy of the repository already fills the head.
 			const repo = detail?.value?.repo ?? fallback;
 			if (!repo) return h(Notice, { message: tr("error.NOT_FOUND") });
@@ -1545,7 +1556,7 @@ window.__ModuleLoader__.load({
 				/*
 				 * DSH push policy for this repository: follow the default or override it.
 				 */
-				policy !== undefined && actions ? h(RepoPolicyCard, { tr, repo, policy, actions, onNotice }) : null,
+				policy !== undefined && actions ? h(RepoPolicyCard, { tr, repo, policy, actions }) : null,
 				...(value?.warnings ?? [])
 					.filter((warning) => warning.startsWith("collaborators"))
 					.map((warning) =>
@@ -1621,6 +1632,12 @@ window.__ModuleLoader__.load({
 				h("span", { className: "dgh-switchTrack", "aria-hidden": true }),
 				h("span", { className: "dgh-switchText" }, h("span", null, label), hint ? h("span", { className: "dgh-hint" }, hint) : null),
 			);
+		}
+
+		/** A short-lived "saved" confirmation inside the card that changed; `stamp` restarts it. */
+		function SavedFlash({ tr, stamp }) {
+			if (!stamp) return null;
+			return h("span", { className: "dgh-savedFlash", role: "status", key: stamp }, tr("policy.saved"));
 		}
 
 		function LevelBadge({ tr, level }) {
@@ -1747,13 +1764,15 @@ window.__ModuleLoader__.load({
 		}
 
 		/** A repository's own card in its detail page: which gate it is set to. */
-		function RepoPolicyCard({ tr, repo, policy, actions, onNotice }) {
+		function RepoPolicyCard({ tr, repo, policy, actions }) {
 			const [busy, setBusy] = useState(false);
 			const [error, setError] = useState(null);
+			const [saved, setSaved] = useState(0);
 			const key = normalizeOverrideKey(repo.fullName);
 			const value = policy.value;
 			const current = value?.policy;
 			const presets = value?.meta?.presets ?? [];
+			const listed = current !== undefined && current.repos[key] !== undefined;
 			const gate = current ? (repoGate(current, key) ?? "default") : "default";
 			const preset = presets.find((entry) => entry.id === gate);
 			const save = async (next) => {
@@ -1761,7 +1780,7 @@ window.__ModuleLoader__.load({
 				setError(null);
 				try {
 					await actions.savePolicy(next);
-					onNotice({ kind: "ok", text: tr("policy.saved") });
+					setSaved(Date.now());
 				} catch (failure) {
 					setError(failure);
 				} finally {
@@ -1772,7 +1791,7 @@ window.__ModuleLoader__.load({
 			return h(
 				"section",
 				{ className: "dgh-card", "aria-labelledby": "dgh-repo-policy", "data-github-explorer": "repo-policy", "data-repo": key, "data-gate": gate },
-				h("div", { className: "dgh-sectionHead" }, h("h3", { className: "dgh-cardTitle", id: "dgh-repo-policy" }, tr("policy.detailTitle")), h("span", { className: "dgh-sectionMeta" }, key)),
+				h("div", { className: "dgh-sectionHead" }, h("h3", { className: "dgh-cardTitle", id: "dgh-repo-policy" }, tr("policy.detailTitle")), h("span", { className: "dgh-sectionMeta" }, h(SavedFlash, { tr, stamp: saved }), key)),
 				h("p", { className: "dgh-cardBody" }, tr("policy.repoGatesHint")),
 				error ? h(Notice, { message: errorText(tr, error) }) : null,
 				!error && policy.error ? h(Notice, { message: errorText(tr, policy.error), action: retryButton(tr, () => void actions.loadPolicy().catch(() => {})) }) : null,
@@ -1782,18 +1801,22 @@ window.__ModuleLoader__.load({
 							React.Fragment,
 							null,
 							h(GateSegment, { tr, presets, value: gate, onChange: (next) => void save(withGate(current, key, next)), disabled: busy, name: tr("policy.gateOf", { repo: key }), includeFollow: true }),
-							h("p", { className: "dgh-gateDesc" }, gate === "custom" ? tr("policy.customHint") : presetText(preset, "description") ?? ""),
+							h("p", { className: "dgh-gateDesc" }, gate === "custom" ? tr("policy.customHint") : gate === "default" ? tr(listed ? "policy.followHint" : "policy.defaultsHint") : presetText(preset, "description") ?? ""),
 							gate === "custom"
 								? h(RuleMatrix, { tr, levels, explicit: current.repos[key] ?? {}, onChange: (action, level) => void save(withOverride(current, key, { [action]: level })), disabled: busy, marker: "repo-policy-matrix" })
 								: h(LevelSummary, { tr, policy: preset?.levels ? { ...current, repos: { ...current.repos, [key]: preset.levels } } : current, repoKey: key }),
+							listed && gate === "default"
+								? h("div", { className: "dgh-field" }, h("button", { type: "button", className: "dgh-btn", "data-variant": "danger", disabled: busy, onClick: () => void save(removeGate(current, key)), "data-github-explorer": "remove-gate" }, tr("policy.removeGate")))
+								: null,
 						),
 			);
 		}
 
 		/** The push-policy page: master switch, default rule, overrides, decisions. */
-		function PolicyView({ tr, policy, overview, actions, onBack, onNotice, now }) {
+		function PolicyView({ tr, policy, overview, actions, onBack, now }) {
 			const [busy, setBusy] = useState(false);
 			const [error, setError] = useState(null);
+			const [saved, setSaved] = useState(0);
 			const [draft, setDraft] = useState("");
 			const [draftKey, setDraftKey] = useState(null);
 			const [draftError, setDraftError] = useState(null);
@@ -1805,7 +1828,7 @@ window.__ModuleLoader__.load({
 				setError(null);
 				try {
 					await actions.savePolicy(next);
-					onNotice({ kind: "ok", text: tr("policy.saved") });
+					setSaved(Date.now());
 					return true;
 				} catch (failure) {
 					setError(failure);
@@ -1820,7 +1843,8 @@ window.__ModuleLoader__.load({
 			const setLevel = async (key, action, level) => {
 				if (await save(withOverride(current, key, { [action]: level }))) setDraftKey(null);
 			};
-			// Picking a gate is the whole edit for a repository; `custom` keeps the row open for its matrix.
+			// Picking a gate is the whole edit for a repository; following the default keeps
+			// the row (only Remove deletes it) and `custom` keeps the row open for its matrix.
 			const chooseGate = async (key, next) => {
 				if (!(await save(withGate(current, key, next)))) return;
 				setDraftKey(null);
@@ -1883,7 +1907,7 @@ window.__ModuleLoader__.load({
 							h(
 								"section",
 								{ className: "dgh-card", "aria-labelledby": "dgh-policy-overrides", "data-github-explorer": "overrides" },
-								h("div", { className: "dgh-sectionHead" }, h("h3", { className: "dgh-cardTitle", id: "dgh-policy-overrides" }, tr("policy.overrides")), h("span", { className: "dgh-sectionMeta" }, fmtCount(overrides.length))),
+								h("div", { className: "dgh-sectionHead" }, h("h3", { className: "dgh-cardTitle", id: "dgh-policy-overrides" }, tr("policy.overrides")), h("span", { className: "dgh-sectionMeta" }, h(SavedFlash, { tr, stamp: saved }), fmtCount(overrides.length))),
 								h("p", { className: "dgh-cardBody" }, tr("policy.repoGatesHint")),
 								h(
 									"form",
@@ -1910,7 +1934,9 @@ window.__ModuleLoader__.load({
 												"span",
 												{ className: "dgh-field", style: { marginLeft: "auto" } },
 												h(GateSegment, { tr, presets, value: gate, onChange: (next) => void chooseGate(key, next), disabled: busy, name: tr("policy.gateOf", { repo: key }), includeFollow: true }),
-												draftKey === key && Object.keys(own).length === 0 ? h("button", { type: "button", className: "dgh-btn", onClick: () => { setDraftKey(null); setEditing(null); } }, tr("token.cancel")) : null,
+												draftKey === key && Object.keys(own).length === 0
+													? h("button", { type: "button", className: "dgh-btn", onClick: () => { setDraftKey(null); setEditing(null); } }, tr("token.cancel"))
+													: h("button", { type: "button", className: "dgh-btn", "data-variant": "danger", disabled: busy, onClick: () => void save(removeGate(current, key)), "data-github-explorer": "remove-gate" }, tr("policy.removeGate")),
 											),
 										),
 										gate === "custom"
@@ -1920,7 +1946,7 @@ window.__ModuleLoader__.load({
 													h("p", { className: "dgh-gateDesc" }, tr("policy.customHint")),
 													h(RuleMatrix, { tr, levels: effectiveLevels(current, key), explicit: own, onChange: (action, level) => void setLevel(key, action, level), disabled: busy, marker: "override-matrix" }),
 												)
-											: h("p", { className: "dgh-gateDesc" }, (presetText(preset, "description") ?? "") + " " + tr("policy.defaultsHint")),
+											: h("p", { className: "dgh-gateDesc" }, gate === "default" ? tr("policy.followHint") : (presetText(preset, "description") ?? "") + " " + tr("policy.defaultsHint")),
 									);
 								}),
 						),
@@ -2018,11 +2044,12 @@ window.__ModuleLoader__.load({
 				return () => clearTimeout(timer);
 			}, [notice]);
 
-			// The token panel and page notices render at the top of the scroll area:
-			// bring them into view wherever the list was scrolled to.
+			// The token panel renders at the top of the scroll area: bring it into
+			// view when it opens. Notices no longer scroll — a saved confirmation
+			// must not yank the user away from the control they just changed.
 			useEffect(() => {
-				if (tokenOpen || notice !== null) bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-			}, [tokenOpen, notice]);
+				if (tokenOpen) bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+			}, [tokenOpen]);
 
 			// Opening a repository remembers the list's scroll position; Back restores it.
 			useEffect(() => {
@@ -2073,7 +2100,7 @@ window.__ModuleLoader__.load({
 					action: h("button", { type: "button", className: "dgh-btn", onClick: () => void loadStatus().catch(() => {}) }, h(Icon, { d: ICONS.refresh }), tr("toolbar.refresh")),
 				});
 			} else if (view.kind === "policy") {
-				body = h(PolicyView, { tr, policy: state.policy, overview, actions: { loadPolicy, savePolicy, clearAudit }, onBack: () => setView({ kind: "list" }), onNotice: setNotice, now });
+				body = h(PolicyView, { tr, policy: state.policy, overview, actions: { loadPolicy, savePolicy, clearAudit }, onBack: () => setView({ kind: "list" }), now });
 			} else if (!configured) {
 				body = h(Setup, { tr, status, actions: { saveToken }, onNotice: setNotice });
 			} else if (view.kind === "detail") {
@@ -2087,7 +2114,6 @@ window.__ModuleLoader__.load({
 					now,
 					policy: state.policy,
 					actions: { loadPolicy, savePolicy, clearAudit },
-					onNotice: setNotice,
 				});
 				if (detail?.error) body = h(React.Fragment, null, h(Notice, { message: errorText(tr, detail.error), action: retryButton(tr, () => void loadRepo(view.fullName, true).catch(() => {})) }), body);
 			} else if (overview === null && state.overview.error === null) {
@@ -2292,9 +2318,10 @@ window.__ModuleLoader__.load({
 		exports.repoGate = repoGate;
 		exports.matchingGate = matchingGate;
 		exports.withGate = withGate;
+		exports.removeGate = removeGate;
 		exports.setDefaultGate = setDefaultGate;
 		exports.describeOps = describeOps;
-		exports.components = { GitHubPage, Setup, TokenPanel, Stats, Owners, RepoRow, RepoDetail, Notice, Loading, PolicyView, RepoPolicyCard, AuditList, RuleMatrix, Switch, RuntimeStatus, GateSegment };
+		exports.components = { GitHubPage, Setup, TokenPanel, Stats, Owners, RepoRow, RepoDetail, Notice, Loading, PolicyView, RepoPolicyCard, AuditList, RuleMatrix, Switch, RuntimeStatus, GateSegment, SavedFlash };
 		return module.exports;
 	},
 });

@@ -15,7 +15,7 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 | `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.0 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `^0.3.0-rc.2` |
 | `composer/` | [dsh-file-tree](composer/dsh-file-tree) | 1.0.0 | 「文件树」页签（轨迹之后）：带大小占比条的目录树 + 可钻取矩形图，搜索 / 隐藏文件 / 排序 | `^0.3.0-rc.2` |
 | `composer/` | [dsh-git-graph](composer/dsh-git-graph) | 1.0.0 | 「Git 树」页签（轨迹之后）：SVG 泳道提交图、工作区状态摘要、分支筹码、搜索、提交改动文件 | `^0.3.0-rc.2` |
-| `composer/` | [dsh-github-explorer](composer/dsh-github-explorer) | 1.2.0 | 左侧栏「GitHub」面板（插件 / 自动化任务之后）：个人与组织仓库、可见性、你的权限角色、协作者、Stars/Forks/Issues、最近推送；令牌存入 DSH 凭据存储。兼任 **DSH GitHub 推送权限管理器**：以仓库为主体选门禁（放行 / 需要允许 / 禁止 / 自定义），另有总开关与默认门禁，Host 在 `git push`、`gh pr` 等写操作前允许 / 询问 / 拒绝并记录；内置 `github` 技能与 `github_permission` 工具 | `^0.3.0-rc.4` |
+| `composer/` | [dsh-github-explorer](composer/dsh-github-explorer) | 1.2.1 | 左侧栏「GitHub」面板（插件 / 自动化任务之后）：个人与组织仓库、可见性、你的权限角色、协作者、Stars/Forks/Issues、最近推送；令牌存入 DSH 凭据存储。兼任 **DSH GitHub 推送权限管理器**：以仓库为主体选门禁（放行 / 需要允许 / 禁止 / 自定义），另有总开关与默认门禁，Host 在 `git push`、`gh pr` 等写操作前允许 / 询问 / 拒绝并记录；内置 `github` 技能与 `github_permission` 工具 | `^0.3.0-rc.4` |
 | `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.0 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `^0.3.0-rc.2` |
 
 ## 安装

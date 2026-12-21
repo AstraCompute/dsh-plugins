@@ -120,7 +120,8 @@ export function normalizePolicy(value) {
 		// Keep the gate plus only the actions the override actually sets; the rest inherit.
 		const override = {};
 		if (raw.gate !== undefined) {
-			if (!GATE_IDS.includes(raw.gate)) throw new PolicyError("INVALID_GATE", "repos." + key + ".gate must be one of " + GATE_IDS.join("/"));
+			// "default" keeps the repository listed while it follows the default gate.
+			if (raw.gate !== "default" && !GATE_IDS.includes(raw.gate)) throw new PolicyError("INVALID_GATE", "repos." + key + ".gate must be one of " + [...GATE_IDS, "default"].join("/"));
 			override.gate = raw.gate;
 		}
 		for (const action of ACTIONS) if (raw[action] !== undefined) override[action] = rule[action];
@@ -131,10 +132,12 @@ export function normalizePolicy(value) {
 
 /**
  * The rule a repository resolves to: its own override, then `owner/*`, then
- * the default; `rule` is always complete. `source` names the layer that
- * matched at all (what the page highlights); `sources[action]` names the
- * layer each level actually came from, so a message never credits a
- * repository override for a level it never set.
+ * the default; `rule` is always complete. `source` names the layer that set
+ * anything; `sources[action]` names the layer each level actually came from,
+ * so a message never credits a repository override for a level it never set.
+ * `gate` is the gate behind the rule and `gates[action]` the gate behind each
+ * level. An override with `gate: "default"` is a listed repository that
+ * follows the default: it contributes nothing, so `owner/*` still applies.
  */
 export function effectiveRule(policy, repo) {
 	// The default rule is a gate too: name the preset it equals, or `custom`.
@@ -145,23 +148,34 @@ export function effectiveRule(policy, repo) {
 	const own = policy.repos[key];
 	const owner = policy.repos[key.split("/")[0] + "/*"];
 	if (!isPlainObject(own) && !isPlainObject(owner)) return defaults;
-	// A named gate expands to all seven levels; explicit levels on the same override win over it.
+	// A named gate expands to all seven levels; explicit levels on the same override win
+	// over it. `gate: "default"` keeps the row listed but contributes nothing, so an
+	// `owner/*` gate still applies to that repository.
 	const expand = (override) => {
-		if (!isPlainObject(override)) return {};
+		if (!isPlainObject(override) || override.gate === "default") return {};
 		const preset = override.gate !== undefined && override.gate !== "custom" ? gateLevels(override.gate) : null;
 		const { gate: _named, ...levels } = override;
 		return { ...(preset ?? {}), ...levels };
+	};
+	// The gate an override names: a preset, `custom` when it only carries levels, or nothing.
+	const overrideGate = (override) => {
+		if (!isPlainObject(override) || override.gate === "default") return null;
+		if (override.gate !== undefined) return override.gate;
+		return Object.keys(override).length > 0 ? "custom" : null;
 	};
 	const ownLevels = expand(own);
 	const ownerLevels = expand(owner);
 	const rule = { ...policy.default, ...ownerLevels, ...ownLevels };
 	const sources = {};
 	for (const action of ACTIONS) sources[action] = ownLevels[action] !== undefined ? "repo" : ownerLevels[action] !== undefined ? "owner" : "default";
-	const gate = (isPlainObject(own) && own.gate) || (isPlainObject(owner) && owner.gate) || matchingGate(rule);
+	const ownGate = overrideGate(own);
+	const ownerGate = overrideGate(owner);
+	const gate = ownGate ?? ownerGate ?? defaultGate;
+	const source = ACTIONS.some((action) => sources[action] === "repo") ? "repo" : ACTIONS.some((action) => sources[action] === "owner") ? "owner" : "default";
 	// Per operation, the gate behind its level: an override's named gate, `custom` when it only carries levels, else the default's.
 	const gates = {};
-	for (const action of ACTIONS) gates[action] = sources[action] === "repo" ? own.gate ?? "custom" : sources[action] === "owner" ? owner.gate ?? "custom" : defaultGate;
-	return { rule, source: isPlainObject(own) ? "repo" : "owner", sources, gate, gates };
+	for (const action of ACTIONS) gates[action] = sources[action] === "repo" ? ownGate : sources[action] === "owner" ? ownerGate : defaultGate;
+	return { rule, source, sources, gate, gates };
 }
 
 /** The most severe of several decisions; the first one wins ties so the message names the first operation. */

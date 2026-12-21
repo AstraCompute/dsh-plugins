@@ -82,6 +82,9 @@ test("named gates: the four presets expand to complete rules and a complete rule
 	assert.equal(matchingGate(undefined), "custom");
 });
 
+const allDefaultOf = (policy) => Object.fromEntries(ACTIONS.map((action) => [action, "default"]));
+const allGuardedOf = () => Object.fromEntries(ACTIONS.map((action) => [action, "guarded"]));
+
 test("a repository can be set to a named gate; explicit levels on the same override win over the gate", () => {
 	const policy = normalizePolicy({ repos: { "acme/platform": { gate: "open" }, "omega/*": { gate: "locked" }, "omega/tool": { gate: "open", merge: "ask" }, "acme/other": { gate: "custom", push: "deny" } } });
 	assert.deepEqual(policy.repos["acme/platform"], { gate: "open" }, "a preset needs no levels");
@@ -98,6 +101,13 @@ test("a repository can be set to a named gate; explicit levels on the same overr
 	assert.equal(effectiveRule(policy, "acme/other").rule.merge, "deny", "a custom gate inherits the default for unset actions");
 	assert.throws(() => normalizePolicy({ repos: { "a/b": { gate: "yolo" } } }), (error) => error.code === "INVALID_GATE");
 	assert.deepEqual(normalizePolicy({ repos: { "a/b": { gate: "custom" } } }).repos["a/b"], { gate: "custom" }, "a custom gate with nothing set is kept as the user's choice");
+	// A listed repository set back to follow the default keeps its row but contributes nothing.
+	const following = normalizePolicy({ repos: { "acme/platform": { gate: "default" }, "omega/*": { gate: "locked" }, "omega/tool": { gate: "default" }, "acme/other": { gate: "default", push: "allow" } } });
+	assert.deepEqual(following.repos["acme/platform"], { gate: "default" });
+	assert.deepEqual(effectiveRule(following, "acme/platform"), { rule: following.default, source: "default", sources: allDefaultOf(following), gate: "guarded", gates: allGuardedOf() }, "following the default behaves as if unlisted");
+	assert.equal(effectiveRule(following, "omega/tool").rule.push, "deny", "an owner/* gate still applies to a repository that follows the default");
+	assert.equal(effectiveRule(following, "omega/tool").gate, "locked");
+	assert.equal(effectiveRule(following, "acme/other").rule.push, "ask", "dormant levels under gate default are ignored");
 	const open = decide(policy, scanCommand("gh pr merge 1 --repo acme/platform")[0], { github: true, repo: "acme/platform" });
 	assert.equal(open.decision, "allow");
 	assert.equal(open.gate, "open");
