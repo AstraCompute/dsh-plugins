@@ -74,7 +74,8 @@ test('patch 只插入一条 developer 预设，且不再引用 DSH 0.2.2-rc.1 �
   const presetRows = patch.match(/name: '@deepseek-ai\/dsh-agent-preset'/g) ?? [];
   assert.equal(presetRows.length, 1, 'patch 里应恰好有一条 dsh-agent-preset 行');
   assert.match(patch, /- id: preset-developer\n\s+name: '@deepseek-ai\/dsh-agent-preset'\n\s+config:\n\s+id: developer\n/);
-  assert.match(patch, /\n\s+order: 5\n/);
+  // 5 已被官方 cordis 预设、6 已被 file-edit 预设占用，避免名册排序歧义
+  assert.match(patch, /\n\s+order: 7\n/);
   // list_agents 已并入 dsh-tool-subagent-control 主插件；保留旧子路径行会让整个预设在 0.3.x 被判 broken
   // （注释里允许出现这个子路径名，这里只禁止真正的 Loader 行）
   assert.doesNotMatch(patch, /id:\s*tool-subagent-list-agents\b/);
@@ -82,10 +83,49 @@ test('patch 只插入一条 developer 预设，且不再引用 DSH 0.2.2-rc.1 �
   assert.match(patch, /name: '@deepseek-ai\/dsh-tool-subagent-control'\n/);
 });
 
+test('v0.3 契约：挂载官方 dsh-doc 技能面、对齐官方工具面、delegation 配置符合升级指南', () => {
+  // 技能面：customSkillDirs 恰好两项——本包 dev-workflow 在前，官方 agent-preset/skills 在后
+  // （dsh-doc、dsh-upgrade-plugin 按包解析不复制，随 DSH 升级自动更新）
+  const skillDirs = patch.match(/customSkillDirs:\n((?:[^\n]*\n)+?)(?=\s+- id: tool-skill)/)?.[1] ?? '';
+  const entries = skillDirs.split('\n').filter((line) => line.trim().startsWith('- !!js'));
+  assert.equal(entries.length, 2, 'customSkillDirs 应恰好两项');
+  assert.match(entries[0], /resolve\('dsh-developer-mode\/package\.json'\)/);
+  // Desktop 下 !!js 的 baseUrl 是 profile 根，官方裸写法解析不到安装自带的包，必须先走
+  // ctx.get('pluginPackages').packageOf()（与 Loader 同一套 interception），再回退裸写法
+  assert.match(entries[1], /ctx\.get\('pluginPackages'\)\?\.packageOf\('@deepseek-ai\/dsh-agent-preset'/);
+  assert.match(entries[1], /resolve\('@deepseek-ai\/dsh-agent-preset\/package\.json'\)/);
+  assert.match(entries[1], /'skills'/);
+  // 与官方 cordis 预设一致：dsh-doc 已覆盖这两个用户级 skill，排除以减少常驻 description
+  assert.match(patch, /- id: tool-skill\n\s+name: '@deepseek-ai\/dsh-tool-skill'\n(?:\s+#[^\n]*\n)*\s+config:\n(?:\s+#[^\n]*\n)*\s+excludedSkills: \[official-plugins, personalized-pages\]\n/);
+  // 工具面对齐 standard/cordis（plugin-market 受 profileContext 守卫）
+  for (const [id, name] of [
+    ['tool-schedule', '@deepseek-ai/dsh-tool-schedule'],
+    ['tool-plugin-market', '@deepseek-ai/dsh-plugin-market/tools'],
+    ['tool-cordis', '@deepseek-ai/dsh-tool-cordis'],
+  ]) {
+    assert.match(patch, new RegExp(`- id: ${id}\\n\\s+name: '${name.replace(/\./g, '\\.')}'`), `缺少 ${id} 行`);
+  }
+  assert.match(patch, /- id: tool-plugin-market\n\s+name: '@deepseek-ai\/dsh-plugin-market\/tools'\n\s+disabled: !!js "!ctx\.get\('profileContext'\)"/);
+  // delegation（v0.2.1-rc.1 subagent-control-tools；v0.2.2-rc.1 subagent-interrupt-default）
+  assert.match(
+    patch,
+    /- id: tool-subagent-control\n\s+name: '@deepseek-ai\/dsh-tool-subagent-control'\n\s+config:\n(?:\s+#[^\n]*\n)*\s+interrupt: false\n/,
+  );
+  const subagent = patch.match(/- id: tool-subagent\n\s+name: '@deepseek-ai\/dsh-tool-subagent'\n\s+config:\n((?:[^\n]*\n)+?)(?=\s+- id:)/)?.[1] ?? '';
+  assert.match(subagent, /modelSelection: true/, 'spawn 子代理应启用 modelSelection');
+  assert.match(subagent, /modelDiscovery: true/, 'spawn 子代理应启用 modelDiscovery（每作用域唯一发现所有者）');
+  // 注释里允许提到这个旧键名（说明它被取代了），这里只禁止真正的 Loader 配置键
+  assert.doesNotMatch(patch, /\n\s+modelSelectionSettings:/, 'modelSelectionSettings 已被 modelSelection 取代');
+  // persona：只在【1 探索与复用】加一句 dsh-doc 路由指针；工具名改用 0.2.2-rc.3 起的 cordis_inspect
+  assert.match(patch, /【1 探索与复用[^\n]*dsh-doc/);
+  assert.doesNotMatch(patch, /cordis_inspect_list|cordis_inspect_query/);
+});
+
 test('engines.dsh 从去掉 list-agents 行的版本起算，并覆盖当前实测宿主', () => {
   const range = pkg.engines?.dsh;
   assert.equal(range, '>=0.2.2-rc.1 <0.4.0');
   assert.ok(satisfies(range, '0.3.0-rc.2'), '实测宿主 0.3.0-rc.2 必须在范围内');
+  assert.ok(satisfies(range, '0.3.0-rc.4'), '实测宿主 0.3.0-rc.4 必须在范围内');
   assert.ok(satisfies(range, '0.3.5'), '0.3.x 正式版应在范围内');
   assert.ok(!satisfies(range, '0.2.1-rc.5'), '0.2.1 仍需要 list-agents 行，不应落在范围内');
   assert.ok(!satisfies(range, '0.4.0'), '0.4.0 未验证，应排除');
