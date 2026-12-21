@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Developer Mode",
-    "description": "An engineering-workflow agent preset: explore reusable code and existing patterns first, implement in small verified steps, prove behavior with smoke and regression tests, then commit with Conventional Commits and open a pull request with the gh CLI. Ships the dev-workflow skill with stage gates, test strategy, and Git/GitHub checklists."
+    "description": "A verifiable engineering-workflow agent preset for all software-engineering tasks: explore reusable code and existing patterns first, implement in small verified steps, prove behavior with smoke and regression tests, then commit with Conventional Commits and open a pull request with the gh CLI. Ships the dev-workflow skill (stage gates, test strategy, Git/GitHub checklists) and mounts the official dsh-doc and dsh-upgrade-plugin skills so DSH plugin and composition work is answered from the installed documentation; the general-purpose engineering focus is unchanged."
   }
 }
