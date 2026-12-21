@@ -192,6 +192,31 @@ export function combineDecisions(decisions) {
 /* ------------------------------------------------------------------ */
 
 /**
+ * Heredoc bodies are data, not commands: a commit message or PR body that
+ * mentions `git push` must not read as one. Lines after `<<TAG`, `<<-TAG`,
+ * or a quoted delimiter are dropped until a line holding only the tag; the
+ * operator's own line stays. A quoted `"<< x"` inside a string is mistaken
+ * for a heredoc and hides the rest of the text — the trade-off favours not
+ * blocking documentation over scanning that rare remainder.
+ */
+export function stripHeredocs(text) {
+	const lines = String(text ?? "").split("\n");
+	const out = [];
+	const pending = [];
+	for (const line of lines) {
+		if (pending.length > 0) {
+			const trimmed = line.replace(/^\t+/, "").replace(/\s+$/, "");
+			if (trimmed === pending[0]) pending.shift();
+			continue;
+		}
+		out.push(line);
+		const operator = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+		for (const match of line.matchAll(operator)) pending.push(match[2]);
+	}
+	return out.join("\n");
+}
+
+/**
  * Quote-aware tokenizer for a POSIX-ish shell line. Produces `word` tokens
  * (quotes removed) and `op` tokens for `;`, `&&`, `||`, `|`, `&`, `(`, `)`,
  * backticks, and newlines. `$(...)` opens a group so the inner command is
@@ -200,7 +225,7 @@ export function combineDecisions(decisions) {
  * makes the following token longer and never hides a command word.
  */
 export function tokenize(text) {
-	const source = String(text ?? "");
+	const source = stripHeredocs(text);
 	const tokens = [];
 	let word = "";
 	let has = false;

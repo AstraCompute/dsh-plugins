@@ -48,7 +48,7 @@ export const ROUTE = "/dsh-github-explorer";
 /** Package version reported by `inspect`. */
 export const VERSION = "1.2.1";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-21.03";
+export const BUILD = "2026-12-21.04";
 /** The skill this bundle registers and the tool it contributes. */
 export const SKILL_NAME = "github";
 export const PERMISSION_TOOL = "github_permission";

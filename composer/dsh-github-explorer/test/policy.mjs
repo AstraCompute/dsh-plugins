@@ -23,6 +23,7 @@ import {
 	scanCode,
 	scanCommand,
 	splitCommands,
+	stripHeredocs,
 	tokenize,
 } from "../lib/policy.js";
 
@@ -191,6 +192,24 @@ test("scanCommand classifies git push forms: plain, remote, refspecs, force, del
 	const [recv] = brief("git push --receive-pack=/x origin main");
 	assert.equal(recv.branch, "main", "a value-taking long flag does not swallow the refspec");
 	assert.equal(ops("git push --no-verify origin main").length, 1);
+});
+
+test("heredoc bodies are data: documentation mentioning git push is not scanned, later lines still are", () => {
+	const body = [
+		"cat > /tmp/pr-body.md <<'EOF'",
+		"## 测试",
+		"- `cd … && sudo git push --force` → deny；git push origin main 也只是文字",
+		"gh pr merge 1 --repo a/b",
+		"EOF",
+		"git push -u origin feat/x",
+	].join("\n");
+	const ops = scanCommand(body);
+	assert.deepEqual(ops.map((op) => [op.action, op.remote]), [["push", "origin"]], "only the real push after the terminator is an operation");
+	assert.equal(stripHeredocs(body).includes("sudo git push"), false);
+	assert.equal(stripHeredocs(body).split("\n").length, 2, "the operator line and the following command survive");
+	assert.deepEqual(scanCommand("git commit -F - <<EOF\ngit push --force\nEOF"), [], "an unquoted delimiter works too");
+	assert.deepEqual(scanCommand("cat <<-\"MSG\"\n\tgit push\n\tMSG\ngh release create v1").map((op) => op.action), ["release"], "a tab-stripped quoted delimiter ends on the tag line");
+	assert.deepEqual(scanCommand("echo 'no heredoc'; git push origin main").map((op) => op.action), ["push"], "text without a heredoc operator is untouched");
 });
 
 test("scanCommand ignores git reads, local writes, and non-push subcommands", () => {

@@ -37,7 +37,7 @@ window.__ModuleLoader__.load({
 		const { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-21.03";
+		const BUILD = "2026-12-21.04";
 		const NS = "github-explorer";
 		const ROUTE = "/dsh-github-explorer";
 		/** The id shared by the sidebar entry and the main panel it opens. */

@@ -38,7 +38,7 @@
 
 Host 监听 DSH 的 `tools/pre-execute`，只看 `bash` / `pwsh` 的 `command`（以及 `cua_run_code` 的程序文本）：
 
-1. **解析**：按 shell 语义切分命令（引号、`;`、`&&`、`||`、`|`、换行、`$(…)`），剥掉 `sudo` / `env` /`time` / `command` 前缀，展开 `bash -c "…"` / `eval "…"`，跟踪 `cd` 与 `git -C`。识别 `git push`（refspec、`--force` / `-f` / `--force-with-lease` / `+ref`、`--delete`、`--tags`、`--all` / `--mirror`、`--dry-run`）与 `gh` 子命令（`pr` / `release` / `repo` / `secret` / `variable` / `workflow` / `run` / `label` / `gist` / `ruleset` / `api -X …`，`-R` / `--repo` 指定仓库；未识别的 `gh` 子命令按仓库管理处理）。
+1. **解析**：按 shell 语义切分命令（引号、`;`、`&&`、`||`、`|`、换行、`$(…)`），剥掉 `sudo` / `env` /`time` / `command` 前缀，展开 `bash -c "…"` / `eval "…"`，跟踪 `cd` 与 `git -C`；heredoc 正文视为数据不扫描（提交信息、PR 正文里提到 `git push` 不会被误判）。识别 `git push`（refspec、`--force` / `-f` / `--force-with-lease` / `+ref`、`--delete`、`--tags`、`--all` / `--mirror`、`--dry-run`）与 `gh` 子命令（`pr` / `release` / `repo` / `secret` / `variable` / `workflow` / `run` / `label` / `gist` / `ruleset` / `api -X …`，`-R` / `--repo` 指定仓库；未识别的 `gh` 子命令按仓库管理处理）。
 2. **定位**：`git push` 与未带 `--repo` 的 `gh` 通过 `git remote get-url` 解析目标仓库（ssh / https / 企业版主机；URL 里的凭据会被丢弃、不落日志），`rev-parse --abbrev-ref HEAD` 取当前分支，远端 `HEAD` 或面板缓存的默认分支判定「受保护分支」。
 3. **裁决**：每个操作按仓库的门禁（仓库 → `owner/*` → 默认门禁）得到允许 / 询问 / 拒绝，取最严者。**拒绝**立即返回，命令不执行，错误带 `code: GITHUB_PUSH_POLICY` 与中英双语说明；**询问**先让下游（沙箱、其他门禁）裁决，再弹出 DSH 审批卡片——若该会话的审批策略为 `never`（无法弹卡），转为拒绝并说明原因；**允许**继续下游流程。只读命令（`git status` / `fetch` / `pull`、`git push --dry-run`、`gh pr view` / `checks`）与非 GitHub 远程不记录、不拦截。
 
