@@ -23,6 +23,8 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-git-graph
 
 本地开发填本目录绝对路径（软链安装）。装完启用，必要时重启一次 Harness，**新建会话**后顶部页签栏出现「Git 树」。
 
+> DSH 0.4.0 起，会话仍是空白（显示居中的大输入框）时宿主不渲染视图页签栏；发出第一条消息后「对话 · 轨迹 · Git 树」才会出现。这是宿主的 `ConversationHeader` 行为（`blank` 会话 `hideChrome`），不是插件未加载。
+
 ## 工作方式
 
 - **Host**（`index.js`）：注册精确路由 `POST /dsh-git-graph`（同源、JSON）。所有 git 调用都走 `execFile("git", args)`——没有 shell、没有网络、只读命令（`rev-parse` / `status` / `for-each-ref` / `log` / `show`），每次调用有超时和缓冲上限；分支名必须出现在 `for-each-ref` 的结果里，哈希必须匹配 `^[0-9a-f]{7,40}$`，`repo` 只能是会话目录下的相对路径。`lib/graph.js` 是纯函数：解析 git 输出、`assignLanes` 分配泳道。
@@ -41,9 +43,18 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-git-graph
 
 ## 不会拖垮 Harness
 
-- `engines.dsh` 声明为 `^0.3.0-rc.2`：DSH 升到不兼容版本时插件管理器会阻止激活。
+- `engines.dsh` 声明为 `>=0.4.0-alpha.1 <0.5.0`：DSH 升到不兼容版本时插件管理器会阻止激活。
 - Host 的 `apply` 永不抛错，路由总是 JSON 应答；git 子进程有超时，目录探测有上限。
 - Client 的 `apply` 永不抛错，视图根节点是错误边界，样式全部限定在 `.dgg-root` 下。
+
+## 变更记录
+
+### 1.0.1 · 2026-12-24
+
+- 适配 DSH `0.4.0-alpha.1`。根因：`engines.dsh` 仍声明为 `^0.3.0-rc.2`，启动器判定整个 bundle 与运行版本不兼容而直接跳过（日志 `skipping profile bundle "dsh-git-graph": ... incompatible with dsh 0.4.0-alpha.1`），页签与 `/dsh-git-graph` 路由都不会加载。
+- 改动：`engines.dsh` 改为 `>=0.4.0-alpha.1 <0.5.0`；版本号 1.0.0 → 1.0.1；BUILD 戳更新为 `2026-12-24.01`。
+- 已对照升级指引（v0.3.0-rc.2 → v0.4.0-alpha.1 各节）与 0.4.0 安装源码逐项核对插件用到的表面，均未变化、无需改代码：Host 侧 `ctx.sessions.get(id).header.cwd` / `ctx.sessions.list()`（`dsh-session` 的 `SessionStore.get/list`、`SessionHeader.cwd`）、`webServer.register({ kind: "exact" })`（`dsh-host-webserver`）；Client 侧 `conversation.view` 列表槽（`kind: 'list', scope: 'session'`）、`slots.inject` / `slots.register({ id, order, label, inject })`、`ctx.sessions.scope(id)`、`conversation.input.for(actx).setDraft()/focus()`、`ctx.uiWorkspace.startSession(undefined, { prompt, whenDraftExists })`、`data-conversation-composer-overlay` 与 `--dsh-composer-height`。本插件不引用 `/client/directories` 入口（v0.3.0-rc.4 移除）、workflow/Ralph 包或 `agentCarrier`。
+- 测试新增「清单声明」用例，固化 `engines.dsh` 与 `package.json` 版本 / `VERSION` 的一致性。
 
 ## 开发与验证
 
