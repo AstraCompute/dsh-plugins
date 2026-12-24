@@ -1,12 +1,12 @@
 {
   "name": "dsh-file-tree",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "「文件树」会话视图页签（排在「轨迹」之后）：图形化查看当前项目的文件(夹)结构——带占比条的折叠目录树与可钻取的矩形图（面积 = 大小），支持搜索、隐藏文件、排序。A Conversation View tab after Trajectory: a size-bar directory tree plus a drill-down treemap of the Session's project.",
   "license": "MIT",
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": ">=0.4.0-alpha.1 <0.5.0"
   },
   "exports": {
     ".": "./index.js",
