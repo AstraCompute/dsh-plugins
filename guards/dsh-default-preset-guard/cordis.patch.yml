@@ -1,0 +1,13 @@
+# dsh-default-preset-guard bundle patch：只插入一行 Host 插件。Client 半边由
+# package.json 的 dsh.client 声明，随 Web 应用自动加载，不需要单独的行。
+#
+# config 可选项（均有默认值）：
+#   fallback: standard      优先使用的回退预设 id（它自己必须可用，否则按名册顺序找下一个）
+#   scope: default          default = 只对「未指定预设」或「指定的是默认预设」的请求回退；
+#                           any = 任何失效的预设都回退
+#   recheckSeconds: 30      定期重新检查默认预设是否已恢复（秒）；0 关闭定期检查
+#   maxReasonChars: 240     提示里保留的诊断最长字符数
+- insert:
+    - id: default-preset-guard
+      name: dsh-default-preset-guard
+      config: {}

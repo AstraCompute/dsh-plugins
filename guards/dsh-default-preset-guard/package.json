@@ -1,0 +1,32 @@
+{
+  "name": "dsh-default-preset-guard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "默认预设回退守护：默认 Agent 预设（如开发者模式）在 DSH 升级后失效时，自动改用可用的预设新建会话，并在输入框下方说明原因与恢复方式。Falls back to a healthy preset when the default Agent preset is broken after a DSH upgrade, and explains it below the composer.",
+  "license": "MIT",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "README.md", "LICENSE"],
+  "engines": {
+    "dsh": ">=0.4.0-alpha.1 <0.5.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation", "@deepseek-ai/dsh-client-locale"]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

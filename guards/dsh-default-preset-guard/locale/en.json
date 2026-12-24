@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Default preset guard",
+    "description": "When the default Agent preset is broken after a DSH upgrade, creates new sessions with a healthy preset and explains why below the composer; recovers automatically once the preset is fixed.",
+    "detail": "docs/DETAIL.md"
+  }
+}
