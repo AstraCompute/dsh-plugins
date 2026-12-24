@@ -21,7 +21,7 @@
 3. **新建会话** → 模式选择器 → 选择「文件编辑模式」；
 4. 想设为默认：在 Settings 中把新会话默认模式改成「文件编辑模式」；已有会话不会被改变。
 
-要求 DSH `^0.3.0-rc.2`（`engines.dsh`）。在 Desktop 打包环境下安装/更新后如行状态未刷新，先重载插件；新会话才会使用新预设 revision。
+要求 DSH `>=0.4.0-alpha.1 <0.5.0`（`engines.dsh`；下界原样带预发布后缀，`^0.4.0` 会拒绝 `0.4.0-alpha.1`）。在 Desktop 打包环境下安装/更新后如行状态未刷新，先重载插件；新会话才会使用新预设 revision。
 
 ## 预设组成
 
@@ -129,13 +129,14 @@ node --test test/*.test.mjs
 
 ## 已做验证
 
-- **单元/集成测试**：`node --test test/*.test.mjs` — 23 个测试全部通过，覆盖 `docx/pptx/xlsx/pdf/tex` 结构校验、`latex_build`（pdflatex、xelatex、latexmk、bibtex、失败不复制 PDF、未定义引用升错、WARN 盒/缺字、biblatex/日志解析）、`pdf_edit`（extract/merge/rotate/encrypt/decrypt/metadata/compress、路径/密码/覆盖保护）与三个工具的注册/路径解析。
+- **单元/集成测试**：`node --test test/*.test.mjs` — 26 个测试全部通过，覆盖 `docx/pptx/xlsx/pdf/tex` 结构校验、`latex_build`（pdflatex、xelatex、latexmk、bibtex、失败不复制 PDF、未定义引用升错、WARN 盒/缺字、biblatex/日志解析）、`pdf_edit`（extract/merge/rotate/encrypt/decrypt/metadata/compress、路径/密码/覆盖保护）与三个工具的注册/路径解析。
 - **真实引擎构建**：同一测试套件中实际调用 pdflatex/xelatex/latexmk/bibtex 编译夹具并解析日志；生成的英文与中文 PDF 再由 `doc_validate` 判为 PASS（含字体嵌入与文本层检查）。
 - **LibreOffice 往返**：手工用 LibreOffice 重算/重新导出的 xlsx、docx、pptx 均由 `doc_validate` 判为 PASS；未重算的公式工作簿给出 `XLSX_UNCACHED_FORMULAS` 警告，重算后未缓存公式为 0。
 - **安装**：在本机 Desktop profile 用 `plugin_manager install_bundle` 安装，返回 `application: "applied"`，profile 依赖已链接到本目录；`plugin_manager list_plugins` 显示 `include:preset-file-edit` 为 enabled/active（同一次安装唯一警告来自既有无关插件 message-recall）。
-- **在隔离 DSH 实例中的浏览器验证**：用临时 `DSH_HOME` 新建仅含 `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` + 本 bundle 的 profile，启动 `dsh web --port 0 --no-open`（同版本 `0.3.0-rc.2`），用 Chromium 打开带启动令牌的 URL；新会话模式选择器列出 6 个预置（标准、聊天、PTC、极简、创造、文件编辑），点选「文件编辑模式」后选择器标签变为「文件编辑模式」且没有拒绝提示。随后打开「插件」页，已安装插件列表中显示标题「文件编辑模式」及 locale 中的中文描述。未在该临时实例中运行模型对话；临时实例已停止并删除。
+- **在隔离 DSH 实例中的浏览器验证（0.4.0-alpha.1，2026-12-24）**：用临时 `DSH_HOME` 新建仅含 `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` + 本 bundle 的 profile，并在 profile patch 中把 `agent-preset-registry` 的 `selectedDefault` 设为 `file-edit`；`dsh --profile t --dump-config` 的 stderr 不再出现 `skipping profile bundle "dsh-file-edit-mode"`，启动日志无 `did not activate`。用 Chromium（`layout_assert`）打开带启动令牌的 URL：模式选择器标签为「文件编辑模式」（页面文本不含裸 id `file-edit`）；展开后 6 个预置中「文件编辑模式（编辑 Word/PPT/Excel/PDF/LaTeX 文档…）」为可选项；点击「新建会话」后无预设/激活错误且输入框可用。同源 `/api` 远程调用：`agentPresets/list` 返回 `file-edit`（name「文件编辑模式」、order 6、isDefault true、无 `broken`），`session/create {agentPreset: file-edit}` 返回 `ok` 且 `agentPreset: "file-edit"`，`agentPresets/composed` 对该会话返回 `file-edit`。另把本包 `apply()` 注册出的 3 个工具定义交给 0.4.0-alpha.1 安装目录内真实的 `@deepseek-ai/dsh-tools` 校验：`assertSupportedJsonSchema`/`assertObjectJsonSchema` 通过，`ToolEntries.register()` 三者均接受并返回 dispose。未在该临时实例中运行模型对话（无凭据）；临时实例已停止并删除。
+- **在隔离 DSH 实例中的浏览器验证（0.3.0-rc.2，历史记录）**：用临时 `DSH_HOME` 新建仅含 `@deepseek-ai/dsh-base` + `@deepseek-ai/dsh-web-app` + 本 bundle 的 profile，启动 `dsh web --port 0 --no-open`（同版本 `0.3.0-rc.2`），用 Chromium 打开带启动令牌的 URL；新会话模式选择器列出 6 个预置（标准、聊天、PTC、极简、创造、文件编辑），点选「文件编辑模式」后选择器标签变为「文件编辑模式」且没有拒绝提示。随后打开「插件」页，已安装插件列表中显示标题「文件编辑模式」及 locale 中的中文描述。未在该临时实例中运行模型对话；临时实例已停止并删除。
 - **脚本路径解析**：按 `cordis.patch.yml` 的表达式从 profile 目录解析 `dsh-file-edit-mode/package.json`，得到本目录的 `skills/`，其中 `doc-edit/SKILL.md` 存在。
-- 测试环境：macOS，DSH `0.3.0-rc.2`（Desktop profile）；xelatex/pdflatex/latexmk/bibtex、pdfinfo/qpdf/pdffonts/pdftotext 均可用。Windows 11（DSH `0.3.0-rc.4`，MiKTeX 提供 xelatex/pdflatex/latexmk/bibtex/pdfinfo/pdffonts/pdftotext，无 qpdf，内置 Python 3.12）上 29 个用例全部通过、0 跳过。
+- 测试环境：macOS，DSH `0.4.0-alpha.1`（Desktop profile，2026-12-24 起；此前在 `0.3.0-rc.2` 上验证）；xelatex/pdflatex/latexmk/bibtex、pdfinfo/qpdf/pdffonts/pdftotext 均可用。Windows 11（DSH `0.3.0-rc.4`，MiKTeX 提供 xelatex/pdflatex/latexmk/bibtex/pdfinfo/pdffonts/pdftotext，无 qpdf，内置 Python 3.12）上 29 个用例全部通过、0 跳过。
 
 未做的验证：没有在目标 Microsoft Office / WPS 中人工打开产物对比版式；没有用真实模型跑完整对话来确认 persona 始终被遵守、工具在对话中被正确调用；没有在 Linux 上安装测试；图标只做了 SVG 合法性检查，没有逐像素核对 UI 呈现。
 
@@ -173,3 +174,11 @@ node --test test/*.test.mjs
 
 - 用 `plugin_manager` 的 `remove_bundle`，`target` 传 `dsh-file-edit-mode`；或在 Web「设置 → 插件」移除本 bundle。
 - 移除后模式选择器不再出现「文件编辑模式」；已有会话保持创建时的组合。
+
+## 变更记录
+
+### 1.0.1（2026-12-24）— 适配 DSH 0.4.0-alpha.1
+
+- 根因：`engines.dsh` 仍声明 `^0.3.0-rc.2`。DSH 2026-12-23 自动升级到 `0.4.0-alpha.1` 后，启动器以 `incompatible with dsh 0.4.0-alpha.1: requirements {"engines.dsh":"^0.3.0-rc.2"}` 为由跳过整个 bundle（`skipping profile bundle "dsh-file-edit-mode"`），预设从名册中消失。
+- 修复：`engines.dsh` 改为 `>=0.4.0-alpha.1 <0.5.0`；版本号 `1.0.0` → `1.0.1`。预设的 `plugins` 列表与 `index.js` **未改动**——已按升级指引 `v0.3.0-rc.2` → `v0.3.0-rc.3` → `v0.3.0-rc.4` → `v0.4.0-alpha.1` 逐条对照安装目录源码核实：列表中 19 个包在 0.4.0-alpha.1 均存在，各行 config 键（`persona.prefix`、`agent-instructions.maxBytes`、`tool-fs-search.sampleOverCapGlobResults`、`plan-mode.section`、`tool-result-pruner.{thresholdChars,headChars,tailChars}`、`tool-todo.allowParallelInProgress`、`tool-document.activationSkills`、`skill-filesystem.customSkillDirs`）与内置 standard 预设完全一致；未引用已移除的 workflow/Ralph/`dsh-agent-tool-presentation`，compaction 组未设置已失效的 `compactionRetries`；`ctx.tools.register` 的 `ToolDefinition`（`output.{schema,render}`、`timeoutMs`、`isConcurrencySafe`、`execute(args, exec)`）与 `workingDirectory.ensure(agent, signal)` 签名未变。
+- 测试：新增 `test/package.test.mjs`（bundle 文件存在性、`engines.dsh` 范围、patch 不含已移除条目），23 → 26 个测试全部通过。
