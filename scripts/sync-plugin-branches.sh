@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REMOTE="${1:-origin}"
 
-for pkg in presets/* composer/* teams/*; do
+for pkg in presets/* composer/* teams/* guards/*; do
   [ -f "$pkg/package.json" ] || continue
   name="$(node -p "require('./$pkg/package.json').name")"
   echo "==> $name  ($pkg)"

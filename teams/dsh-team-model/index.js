@@ -45,7 +45,7 @@ import path from 'node:path';
 export const name = 'team-model';
 
 /** Build stamp shared with the browser half; diagnostics compare the two. */
-export const BUILD = '2026-12-17.12';
+export const BUILD = '2026-12-24.14';
 
 /** Same-origin JSON route the browser half reads and writes the document through. */
 export const ROUTE = '/dsh-team-model';

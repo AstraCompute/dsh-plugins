@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 
-import { BUILD, ROUTE, GraphError, apply, createGitRunner, createGraphService, createHandler, decodeInput, describeGitFailure, discoverRepos, normalizeConfig, resolveRepoDir, sameOrigin } from "../index.js";
+import { BUILD, ROUTE, VERSION, GraphError, apply, createGitRunner, createGraphService, createHandler, decodeInput, describeGitFailure, discoverRepos, normalizeConfig, resolveRepoDir, sameOrigin } from "../index.js";
 import { FIELD, RECORD, assignLanes, parseLog, parseNumstat, parseRefs, parseStatus } from "../lib/graph.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -365,6 +365,17 @@ test("build stamps and route are in lockstep with the Client half", () => {
 	const client = fs.readFileSync(path.join(here, "..", "client.js"), "utf8");
 	assert.equal(client.match(/const BUILD = "([^"]+)"/)[1], BUILD, "client.js BUILD differs from index.js BUILD");
 	assert.equal(client.match(/const ROUTE = "([^"]+)"/)[1], ROUTE);
+});
+
+test("package manifest: engines.dsh spans the verified DSH range and the version matches VERSION", () => {
+	const pkg = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
+	assert.equal(pkg.version, VERSION, "package.json version differs from index.js VERSION");
+	// 0.4.0-alpha.1 is the runtime this build was verified against. The lower
+	// bound must carry the prerelease suffix exactly (a bare ^0.4.0 would
+	// reject it) and the range must stop before the next minor.
+	assert.equal(pkg.engines.dsh, ">=0.4.0-alpha.1 <0.5.0");
+	assert.equal(pkg.dsh.client.platform, "web");
+	assert.deepEqual(pkg.dsh.client.inject, ["@deepseek-ai/dsh-client-ui-conversation"], "the Client half waits for the package that provides uiConversation");
 });
 
 /* --------------------------- real git integration --------------------------- */

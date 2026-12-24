@@ -1,12 +1,12 @@
 {
   "name": "dsh-git-graph",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "「Git 树」会话视图页签（排在「轨迹」之后）：SVG 泳道提交图展示分支与合并关系，顶部有工作区状态摘要，可切分支、搜索、点开提交看改动文件。A Conversation View tab after Trajectory: a gitk-style SVG commit graph with branch lanes, a working-tree status strip, branch chips, search and per-commit file stats.",
   "license": "MIT",
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": ">=0.4.0-alpha.1 <0.5.0"
   },
   "exports": {
     ".": "./index.js",

@@ -121,14 +121,35 @@ test('v0.3 契约：挂载官方 dsh-doc 技能面、对齐官方工具面、del
   assert.doesNotMatch(patch, /cordis_inspect_list|cordis_inspect_query/);
 });
 
-test('engines.dsh 从去掉 list-agents 行的版本起算，并覆盖当前实测宿主', () => {
+test('engines.dsh 以当前实测宿主为下界（带预发布后缀），并覆盖到 0.5.0 之前', () => {
   const range = pkg.engines?.dsh;
-  assert.equal(range, '>=0.2.2-rc.1 <0.4.0');
-  assert.ok(satisfies(range, '0.3.0-rc.2'), '实测宿主 0.3.0-rc.2 必须在范围内');
-  assert.ok(satisfies(range, '0.3.0-rc.4'), '实测宿主 0.3.0-rc.4 必须在范围内');
-  assert.ok(satisfies(range, '0.3.5'), '0.3.x 正式版应在范围内');
-  assert.ok(!satisfies(range, '0.2.1-rc.5'), '0.2.1 仍需要 list-agents 行，不应落在范围内');
-  assert.ok(!satisfies(range, '0.4.0'), '0.4.0 未验证，应排除');
+  // 下界原样写运行版本（含预发布后缀）：按 dsh-version.md，`^0.4.0` 会拒绝 0.4.0-alpha.1
+  assert.equal(range, '>=0.4.0-alpha.1 <0.5.0');
+  assert.ok(satisfies(range, '0.4.0-alpha.1'), '实测宿主 0.4.0-alpha.1 必须在范围内');
+  assert.ok(satisfies(range, '0.4.0-rc.1'), '0.4.0 的后续预发布版应在范围内');
+  assert.ok(satisfies(range, '0.4.0'), '0.4.0 正式版应在范围内');
+  assert.ok(satisfies(range, '0.4.3'), '0.4.x 应在范围内');
+  assert.ok(!satisfies(range, '0.3.0-rc.4'), '0.3.x 宿主不再作为验证目标，应排除');
+  assert.ok(!satisfies(range, '0.5.0'), '0.5.0 未验证，应排除');
+});
+
+test('patch 不再引用 DSH 0.3.0-rc.3 移除的 workflow / Ralph 条目及其 workflowEngine 隔离', () => {
+  // 升级指南 v0.3.0-rc.3/workflow-ralph-removal：workflow/Ralph 工具与执行引擎已一并移除。
+  // 保留这些 Loader 行会让整个「开发者模式」预设在 0.4.x 被判 agent-preset/invalid，
+  // 又因为它是档案的默认预设，每一次新建会话都会失败（实测 0.4.0-alpha.1）。
+  for (const name of [
+    '@deepseek-ai/dsh-workflow-ptc',
+    '@deepseek-ai/dsh-tool-workflow',
+    '@deepseek-ai/dsh-client-ui-workflow-run',
+    '@deepseek-ai/dsh-tool-ralph',
+  ]) {
+    assert.doesNotMatch(patch, new RegExp(`name:\s*'${name.replace(/\./g, '\\.')}'`), `不应再有 ${name} 行`);
+  }
+  assert.doesNotMatch(patch, /- id: (workflow-ptc|tool-workflow|tool-ralph|ui-workflow-run)\b/);
+  // workflowEngine 隔离只服务于已移除的 workflow 条目，指南要求一并移除
+  assert.doesNotMatch(patch, /\n\s+isolate:\n\s+workflowEngine: true/, '不应再有 workflowEngine 隔离');
+  // 指南第 2 步：系统提示词的 toolOrder 里也不再排列 workflow / ralph
+  assert.doesNotMatch(patch, /toolOrder:[^\]]*\b(workflow|ralph)\b/);
 });
 
 test('技能与本地化资源齐全，SKILL 正文给 tool-result-pruner 阈值留有余量', () => {

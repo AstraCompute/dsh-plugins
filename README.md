@@ -8,15 +8,17 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 
 | 分类 | 插件 | 版本 | 做什么 | `engines.dsh` |
 | --- | --- | --- | --- | --- |
-| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.3.0 | 「开发者模式」：面向所有软件工程任务的 0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能；v0.3 起同时挂载官方 `dsh-doc` / `dsh-upgrade-plugin` 技能面，覆盖 DSH 插件与组合开发 | `>=0.2.2-rc.1 <0.4.0` |
-| `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.0 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit` | `^0.3.0-rc.2` |
+| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.3.1 | 「开发者模式」：面向所有软件工程任务的 0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能；v0.3 起同时挂载官方 `dsh-doc` / `dsh-upgrade-plugin` 技能面，覆盖 DSH 插件与组合开发；v0.3.1 适配 DSH 0.4.0-alpha.1（移除已退役的 workflow 工具行） | `>=0.4.0-alpha.1 <0.5.0` |
+| `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.1 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit` | `>=0.4.0-alpha.1 <0.5.0` |
 | `composer/` 输入框与会话界面 | [dsh-screenshot](composer/dsh-screenshot) | 0.2.0 | 输入框「＋」截图：框选后图片直接进输入框（macOS 系统框选 / Windows 整屏 + 裁剪，可隐藏本窗口） | 未声明 |
 | `composer/` | [dsh-queue-plus](composer/dsh-queue-plus) | 1.2.1 | 排队消息增强：改图 / 改字 / 拖拽排序 / 暂停继续 / 撤销删除 | 未声明 |
-| `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.0 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `^0.3.0-rc.2` |
-| `composer/` | [dsh-file-tree](composer/dsh-file-tree) | 1.0.0 | 「文件树」页签（轨迹之后）：带大小占比条的目录树 + 可钻取矩形图，搜索 / 隐藏文件 / 排序 | `^0.3.0-rc.2` |
-| `composer/` | [dsh-git-graph](composer/dsh-git-graph) | 1.0.0 | 「Git 树」页签（轨迹之后）：SVG 泳道提交图、工作区状态摘要、分支筹码、搜索、提交改动文件 | `^0.3.0-rc.2` |
+| `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.1 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `>=0.4.0-alpha.1 <0.5.0` |
+| `composer/` | [dsh-file-tree](composer/dsh-file-tree) | 1.0.1 | 「文件树」页签（轨迹之后）：带大小占比条的目录树 + 可钻取矩形图，搜索 / 隐藏文件 / 排序 | `>=0.4.0-alpha.1 <0.5.0` |
+| `composer/` | [dsh-git-graph](composer/dsh-git-graph) | 1.0.1 | 「Git 树」页签（轨迹之后）：SVG 泳道提交图、工作区状态摘要、分支筹码、搜索、提交改动文件 | `>=0.4.0-alpha.1 <0.5.0` |
 | `composer/` | [dsh-github-explorer](composer/dsh-github-explorer) | 1.0.0 | 左侧栏「GitHub」面板（插件 / 自动化任务之后）：个人与组织仓库、可见性、你的权限角色、协作者、Stars/Forks/Issues、最近推送；令牌存入 DSH 凭据存储 | `^0.3.0-rc.4` |
-| `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.0 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `^0.3.0-rc.2` |
+| `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.1 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `>=0.4.0-alpha.1 <0.5.0` |
+| `composer/` | [dsh-message-recall-local](composer/dsh-message-recall-local) | 0.3.1-local.1 | 「消息撤回 / 删除」：逐条撤回或删除消息、删此处及之后、重 roll，写入 append-only 墓碑并同步移出模型上下文与界面；基于 @kyle123740/dsh-message-recall 0.3.1（MIT）的本地分支，适配 DSH 0.4.0-alpha.1 | `>=0.4.0-alpha.1 <0.5.0` |
+| `guards/` 守护与回退 | [dsh-default-preset-guard](guards/dsh-default-preset-guard) | 1.0.0 | 「默认预设回退守护」：默认 Agent 预设在 DSH 升级后失效时，新建会话自动改用可用预设（不改写用户选择），并在输入框工具栏提示原因与恢复方式；预设修好后自动恢复 | `>=0.4.0-alpha.1 <0.5.0` |
 
 ## 安装
 
@@ -34,6 +36,8 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-file-tree
 github:AstraCompute/dsh-plugins#path:/composer/dsh-git-graph
 github:AstraCompute/dsh-plugins#path:/composer/dsh-github-explorer
 github:AstraCompute/dsh-plugins#path:/teams/dsh-team-model
+github:AstraCompute/dsh-plugins#path:/composer/dsh-message-recall-local
+github:AstraCompute/dsh-plugins#path:/guards/dsh-default-preset-guard
 ```
 
 **方式 B：按插件分支安装（分支的根目录就是该插件）**
@@ -48,6 +52,8 @@ github:AstraCompute/dsh-plugins#dsh-file-tree
 github:AstraCompute/dsh-plugins#dsh-git-graph
 github:AstraCompute/dsh-plugins#dsh-github-explorer
 github:AstraCompute/dsh-plugins#dsh-team-model
+github:AstraCompute/dsh-plugins#dsh-message-recall-local
+github:AstraCompute/dsh-plugins#dsh-default-preset-guard
 ```
 
 本地开发：填插件目录的绝对路径（例如 `/path/to/dsh-plugins/teams/dsh-team-model`），Harness 会以软链方式安装，改代码即时生效。

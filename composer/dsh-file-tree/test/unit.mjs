@@ -13,7 +13,7 @@ import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 
 import { BUILD, ROUTE, TreeError, apply, createHandler, createTreeService, decodeInput, sameOrigin } from "../index.js";
-import { DEFAULT_EXCLUDE, createIgnore, normalizeConfig, parseGitignore, walkTree } from "../lib/walk.js";
+import { DEFAULT_EXCLUDE, VERSION, createIgnore, normalizeConfig, parseGitignore, walkTree } from "../lib/walk.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -220,7 +220,7 @@ test("action layer: NO_PROJECT, PROJECT_UNREADABLE, cache, refresh and inspect",
 		await service.handleAction({ action: "tree", sessionId: "s1", refresh: true });
 		assert.ok(scans > scansAfterFirst, "refresh rescans");
 		const info = await service.handleAction({ action: "inspect" });
-		assert.equal(info.version, "1.0.0");
+		assert.equal(info.version, "1.0.1");
 		assert.equal(info.config.maxEntries, 20000);
 		assert.equal(info.cached, 1);
 		await assert.rejects(service.handleAction({ action: "other" }), (e) => e.code === "INVALID_REQUEST");
@@ -332,4 +332,12 @@ test("build stamps and route are in lockstep with the Client half", () => {
 	const client = fs.readFileSync(path.join(here, "..", "client.js"), "utf8");
 	assert.equal(client.match(/const BUILD = "([^"]+)"/)[1], BUILD, "client.js BUILD differs from index.js BUILD");
 	assert.equal(client.match(/const ROUTE = "([^"]+)"/)[1], ROUTE);
+});
+
+test("manifest declares the adapted DSH range and the reported version follows package.json", () => {
+	const pkg = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
+	// DSH 0.4.0-alpha.1 skips a bundle whose engines.dsh rejects the running version;
+	// the lower bound keeps the prerelease suffix so 0.4.0-alpha.1 itself matches.
+	assert.equal(pkg.engines.dsh, ">=0.4.0-alpha.1 <0.5.0");
+	assert.equal(VERSION, pkg.version, "lib/walk.js VERSION (reported by inspect) differs from package.json");
 });

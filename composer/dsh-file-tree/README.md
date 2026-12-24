@@ -40,9 +40,18 @@ github:AstraCompute/dsh-plugins#path:/composer/dsh-file-tree
 
 ## 不会拖垮 Harness
 
-- `engines.dsh` 声明为 `^0.3.0-rc.2`：DSH 升到不兼容版本时插件管理器会阻止激活，而不是带着不兼容代码启动。
+- `engines.dsh` 声明为 `>=0.4.0-alpha.1 <0.5.0`：DSH 升到不兼容版本时插件管理器会阻止激活，而不是带着不兼容代码启动。
 - Host 的 `apply` 永不抛错（没有 `webServer` 时只记一条警告），路由总是以 JSON 应答，文件系统操作只读且有上限。
 - Client 的 `apply` 永不抛错（slot 服务缺失或形状不同时跳过注册），视图根节点是错误边界（渲染崩溃只显示一张可重试的错误卡片），所有样式限定在 `.dft-root` 下，不改任何全局布局。
+
+## 变更记录
+
+### 1.0.1 · 2026-12-24
+
+- **根因**：DSH 自动升级到 0.4.0-alpha.1 后，启动器以 `skipping profile bundle "dsh-file-tree": ... incompatible with dsh 0.4.0-alpha.1: requirements {"engines.dsh":"^0.3.0-rc.2"}` 跳过整个 bundle——是**过期声明**，不是代码断点。
+- **核对**（对照 `docs/upgrade-guide` v0.3.0-rc.2 → v0.4.0-alpha.1 各节与安装源码）：`conversation.view` 仍是 `kind: list, scope: session` 的槽，`slots.register({ name, id, order, label }, Component)` 选项未变（官方 `dsh-client-ui-trajectory` 仍以 `id: trajectory, order: 10` 注册）；Host 侧 `ctx.sessions.get(id)?.header?.cwd`、`ctx.sessions.list()`、`ctx.inject(["webServer"], cb)`、`webServer.register({ kind: "exact", path, handler })` 均存在且签名未变；`dsh.client` 的 `platform / inject / immediately` 字段仍被接受。本插件不使用已移除的 `/client/directories` 入口（目录由 Host 路由从 Session 头解析），也不读取 `Workspace.path`，因此 v0.3.0-rc.4 `session-directory-readers` 与 v0.4.0-alpha.1 `workspace-environment` 两条指引无需改动代码。
+- **改动**：`engines.dsh` 由 `^0.3.0-rc.2` 改为 `>=0.4.0-alpha.1 <0.5.0`；版本 1.0.0 → 1.0.1（`lib/walk.js` 的 `VERSION` 与 Host/Client 的 `BUILD` 戳同步）；新增一条单测固化 `engines.dsh` 与 `VERSION`/`package.json` 的一致性。无功能变更。
+- **备注**：0.4.0 的会话头「轨迹」页签只在开发者工具开启时显示（`dsh-client-ui-conversation` 按 `developerTools.enabled` 过滤 `trajectory`），「文件树」不受影响，页签顺序仍为 `order: 20`（轨迹之后）。
 
 ## 开发与验证
 

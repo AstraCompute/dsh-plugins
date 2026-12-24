@@ -31,7 +31,7 @@ window.__ModuleLoader__.load({
 		const { Component, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-18.01";
+		const BUILD = "2026-12-24.01";
 		const NS = "file-tree";
 		const ROUTE = "/dsh-file-tree";
 		const ROW_H = 26;

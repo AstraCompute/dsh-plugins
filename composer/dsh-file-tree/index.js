@@ -18,7 +18,7 @@ import fs from "node:fs";
 import { normalizeConfig, VERSION, walkTree } from "./lib/walk.js";
 
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-18.01";
+export const BUILD = "2026-12-24.01";
 /** Exact route the Client half calls. */
 export const ROUTE = "/dsh-file-tree";
 /** Upper bound on one request body (no images ride this route). */

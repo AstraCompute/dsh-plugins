@@ -1,4 +1,4 @@
-# dsh-developer-mode bundle patch（v0.3「接入创造模式的 DSH 技能面」）
+# dsh-developer-mode bundle patch（v0.3.1「移除 DSH 0.3.0-rc.3 起已退役的 workflow 行」）
 #
 # v0.3 变更：在保持「泛软件工程」定位与 0–8 门禁不变的前提下，补上 DSH 插件/组合开发
 # 所需的知识面——skill-filesystem 同时挂载本包 skills/（dev-workflow，保持第 1 项）与官方
@@ -9,6 +9,12 @@
 # 已不存在的 /list-agents 子路径。order 5→7（5 为 cordis、6 为 file-edit 占用）。
 # v0.2 变更：新增 skills/dev-workflow/references/（工程规范 baseline、评审清单、架构设计与
 # ADR、交付模板），SKILL 增加「工程规范」自检章节，persona 增加工程规范硬门禁。
+#
+# v0.3.1 变更（2026-12-24）：按升级指南 v0.3.0-rc.3/workflow-ralph-removal 移除 delegation 组里的
+# workflow-ptc（@deepseek-ai/dsh-workflow-ptc）与 tool-workflow（@deepseek-ai/dsh-tool-workflow）两行，
+# 以及只服务于它们的 workflowEngine 隔离。DSH 0.4.0-alpha.1 已没有这两个包，保留会让整个预设被判
+# agent-preset/invalid；而本预设常被设为档案默认预设（selectedDefault），结果是每一次新建会话都失败。
+# engines.dsh 相应收窄为 >=0.4.0-alpha.1 <0.5.0（下界原样带预发布后缀，见 dsh-version.md）。
 #
 # 用途：向 profile 插入一条「开发者模式」Agent 预设（Loader 行 id=preset-developer，
 # preset id=developer，order=7）。安装后新建会话的模式选择器里会多出「开发者模式」；
@@ -133,8 +139,6 @@
           - id: delegation
             name: cordis:group
             group: true
-            isolate:
-              workflowEngine: true
             config:
               - id: tool-subagent-control
                 name: '@deepseek-ai/dsh-tool-subagent-control'
@@ -160,12 +164,9 @@
                 config:
                   provider: fork
                   toolName: subagent_fork
-              - id: workflow-ptc
-                name: '@deepseek-ai/dsh-workflow-ptc'
-                config:
-                  provider: spawn
-              - id: tool-workflow
-                name: '@deepseek-ai/dsh-tool-workflow'
+              # DSH 0.3.0-rc.3 起移除了 workflow / Ralph 工具与引擎（升级指南 workflow-ralph-removal）：
+              # 这里不再有 workflow-ptc / tool-workflow 行，也不保留只服务于它们的 workflowEngine 隔离。
+              # 保留会让整个预设在 0.4.x 被判 agent-preset/invalid；它常被设为默认预设，新会话将全部失败。
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo

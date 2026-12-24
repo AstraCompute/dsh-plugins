@@ -51,7 +51,8 @@ test("client bundle materializes under the Host loader contract and exports its 
 	const { registered, exports: mod } = materialize();
 	assert.equal(registered.id, "dsh-team-model");
 	assert.equal(typeof mod.apply, "function");
-	assert.deepEqual([...mod.inject], ["slots", "locale", "remote", "remote.models", "configForms"]);
+	// Associated service keys are written with `:` (DSH 0.4.0-alpha.1 guide cordis-associate-colon).
+	assert.deepEqual([...mod.inject], ["slots", "locale", "remote", "remote:models", "configForms"]);
 	assert.equal(typeof mod.TeamModelSettingsPage, "function");
 	for (const key of ["routeKey", "decodeDefaultModel", "catalogCandidates", "summaryOf", "createStore", "createRuntime"]) {
 		assert.equal(typeof mod[key], "function", "exports." + key + " missing");
@@ -168,6 +169,7 @@ function stubContext({ writable = true, value = {} } = {}) {
 	const localeRegistrations = [];
 	const remoteHandlers = new Map();
 	const localHandlers = new Map();
+	const injects = [];
 	const registrations = [];
 	const writes = [];
 	let served = true;
@@ -206,6 +208,7 @@ function stubContext({ writable = true, value = {} } = {}) {
 	const ctx = {
 		effect: (fn) => { const dispose = fn(); effects.push(dispose); return dispose; },
 		inject: (names, callback) => {
+			injects.push([...names]);
 			// The preset roster namespace: served in this stub, like the real Desktop composition.
 			const scope = {
 				effect: (fn) => { const dispose = fn(); effects.push(dispose); return dispose; },
@@ -244,7 +247,7 @@ function stubContext({ writable = true, value = {} } = {}) {
 			},
 		},
 	};
-	return { ctx, effects, localeRegistrations, remoteHandlers, localHandlers, registrations, writes, form, limitsForm, limitWrites, compactionForm, compactionWrites, setServed: (v) => { served = v; } };
+	return { ctx, effects, localeRegistrations, remoteHandlers, localHandlers, injects, registrations, writes, form, limitsForm, limitWrites, compactionForm, compactionWrites, setServed: (v) => { served = v; } };
 }
 
 test("apply registers dictionaries, invalidations and only the Settings section — nothing is added to the composer model menu", async () => {
@@ -263,6 +266,7 @@ test("apply registers dictionaries, invalidations and only the Settings section 
 		assert.deepEqual(stub.localeRegistrations.map((r) => r.ns), ["team-model"]);
 		assert.deepEqual(Object.keys(stub.localeRegistrations[0].dicts).sort(), ["en", "zh"]);
 		assert.deepEqual([...stub.remoteHandlers.keys()].sort(), ["llm/adapters-updated", "llm/models-updated", "scope:plugin-manager/changed", "settings/document-updated"], "the preset roster reloads when the profile's plugins change");
+		assert.deepEqual(stub.injects, [["remote:agentPresets"]], "the optional preset roster is requested through its associated service key, spelled with a colon");
 		assert.ok(stub.localHandlers.has("connection/reset"));
 		const bySlot = Object.fromEntries(stub.registrations.map((r) => [r.slot, r]));
 		assert.deepEqual(Object.keys(bySlot), ["settings.section"], "the team follows Settings; no model-menu row or pane is registered");

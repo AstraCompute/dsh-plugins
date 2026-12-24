@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** Package version reported by `inspect`. */
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 
 /** Names skipped wherever they appear unless the config replaces the list. */
 export const DEFAULT_EXCLUDE = Object.freeze([

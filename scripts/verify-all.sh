@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FAIL=0
-for pkg in presets/* composer/* teams/*; do
+for pkg in presets/* composer/* teams/* guards/*; do
   [ -f "$pkg/package.json" ] || continue
   name="$(node -p "require('./$pkg/package.json').name")"
   ok=1

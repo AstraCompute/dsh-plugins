@@ -1,0 +1,10 @@
+# dsh-message-recall-local bundle patch: registers the plugin row.
+# Applied as a profile layer after dsh-base and dsh-web-app.
+# `name` is the package name the loader resolves from node_modules — it must
+# match package.json's `name` (dsh-message-recall-local: the local DSH
+# 0.4.0-alpha.1 fork of @kyle123740/dsh-message-recall 0.3.1). The row id
+# stays `message-recall` so a profile keeps addressing the same row.
+
+- insert:
+    - id: message-recall
+      name: 'dsh-message-recall-local'

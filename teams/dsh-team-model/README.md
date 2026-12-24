@@ -1,6 +1,6 @@
 # dsh-team-model · 团队模型、类型分流与团队规模
 
-Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) Agent Teams, configured under **Settings › Team model**. Requires DSH `^0.3.0-rc.2`. Install through **Plugins › Add plugin** with `github:AstraCompute/dsh-plugins#path:/teams/dsh-team-model` (follows the collection's `main`) or `github:AstraCompute/dsh-plugins#dsh-team-model` (per-plugin branch); for development install this directory's absolute path (symlinked), or let an agent run `plugin_manager` `install_bundle`.
+Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) Agent Teams, configured under **Settings › Team model**. Requires DSH `>=0.4.0-alpha.1 <0.5.0` (1.0.1 and later; previously `^0.3.0-rc.2`). Install through **Plugins › Add plugin** with `github:AstraCompute/dsh-plugins#path:/teams/dsh-team-model` (follows the collection's `main`) or `github:AstraCompute/dsh-plugins#dsh-team-model` (per-plugin branch); for development install this directory's absolute path (symlinked), or let an agent run `plugin_manager` `install_bundle`.
 
 给 **智能体团队协作（Agent Teams）** 加四样设置，入口只有一处：**设置 › 团队模型**（侧栏底部的设置面板里多一个导航项；插件页也会列出同一入口）。团队一律按这里的配置走，输入框的模型菜单里不再出现「团队模型」。
 
@@ -82,7 +82,7 @@ Team model, per-type teammate routing and team size for DeepSeek Harness (DSH) A
 
 ## 安装
 
-本目录就是一个 DSH bundle。**插件 › 添加插件 › 安装本地目录** 选本目录，或由智能体用 `plugin_manager` 的 `install_bundle`。要求 DSH `^0.3.0-rc.2`。安装后 **刷新页面**。之后每次启动（包括换机器后的首次启动）设置页都会自动就绪，不需要先去插件页开关一次。
+本目录就是一个 DSH bundle。**插件 › 添加插件 › 安装本地目录** 选本目录，或由智能体用 `plugin_manager` 的 `install_bundle`。要求 DSH `>=0.4.0-alpha.1 <0.5.0`。安装后 **刷新页面**。之后每次启动（包括换机器后的首次启动）设置页都会自动就绪，不需要先去插件页开关一次。
 
 ## 文件
 
@@ -123,6 +123,15 @@ sh test/coldstart.sh                        # 真实冷启动回路，见下
 单测到不了真正的启动路径，所以另有一条真实回路：在独立的 `DSH_HOME` 里用自带的 web 模板建一个一次性 profile（`/tmp/dsh-team-model-coldstart`），把本目录 link 进去，`dsh --no-open --port 0` 冷启动，等它打印入口 URL，用启动令牌换取会话 cookie，然后发送设置页加载时发出的同一个请求 `POST /dsh-team-model {"action":"read"}`。路由返回 `200` + `{"ok":true}` 即通过；`405` 表示路径尚无路由（静态回退在应答——修复前每次冷启动都是这样）。需要已安装的 DeepSeek Harness（可用 `DSH=`、`DSH_HOME=`、`PROFILE=` 覆盖），每次约 5 秒。
 
 Windows 上用 `npm run test:coldstart:ps`（即 `powershell -NoProfile -File test/coldstart.ps1`），语义相同：临时 home 在 `%TEMP%\dsh-team-model-coldstart`，`DSH` 环境变量指向 `dsh.cmd`（默认依次找 PATH 与 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd`、`%ProgramFiles%\...`），启动令牌换 cookie 用 `Invoke-WebRequest`，结束时 `taskkill /T` 结束 `dsh.cmd` 拉起的整棵 Electron 进程树。
+
+## 变更记录
+
+### 1.0.1（2026-12-24）— 适配 DSH 0.4.0-alpha.1
+
+- **根因**：`engines.dsh` 仍声明 `^0.3.0-rc.2`，DSH 0.4.0-alpha.1 启动器直接跳过整个 bundle（`dsh: skipping profile bundle "dsh-team-model": ... incompatible with dsh 0.4.0-alpha.1`），设置页因此没有「团队模型」分区。
+- **改了什么**：`engines.dsh` 改为 `>=0.4.0-alpha.1 <0.5.0`（下界原样带预发布后缀）；浏览器半侧的 Cordis 关联服务键名按升级指引 v0.4.0-alpha.1 `cordis-associate-colon` 从 `.` 改为 `:`（`inject` 里的 `remote.models` → `remote:models`，`ctx.inject(["remote.agentPresets"])` → `remote:agentPresets`；属性访问 `ctx.remote.models` 不变）；Host 与 Client 的 BUILD 戳同步为 `2026-12-24.14`。
+- **逐条核对过的升级指引**（从插件起点 0.3.0-rc.2 读到 v0.4.0-alpha.1 节，并回查 v0.2.1-rc.1 / v0.2.2-rc.1 的 subagent 条目）：`subagent-parent-options`（本插件不导入 `parentAgentOptionsForDelegation`，已按指引用 `parent.model.current()`）、`agent-carrier`、`cordis-event-options`（`ctx.on` 无布尔第三参）、`agent-request-finish-event`（不监听 `agent/request-error`）、`subagent-results`（不使用 `outputSchema`）、`agent-factory-start`（只用 `agents.get`）、`compaction-basic-retain-keys`（只写 `thresholdRatio` / `modelPolicies`，不写 `compactionRetries`）、`workflow-ralph-removal`、`subagent-interrupt-default`、`subagent-control-tools`（本插件不配置 `modelSelectionSettings`，只消费 Host 的 `subagent-model-selection-settings`，该子路径与服务名 `subagentModelSelection` 在 0.4.0-alpha.1 仍存在）——以上均不涉及本插件用到的表面，无需改动。
+- **测试**：`test/client.mjs` 的加载器契约断言改为 `remote:models`，并新增断言 `ctx.inject` 以 `remote:agentPresets` 请求可选的预设列表。49 个用例全部通过。
 
 ## 许可
 

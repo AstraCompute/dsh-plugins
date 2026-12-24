@@ -53,9 +53,9 @@ import { DEEPSEEK_PLATFORM_ORIGIN, beijingMonthWindow, fetchDeepSeekUsage, glmUs
 /** Route the Client posts to. */
 export const ROUTE = "/dsh-usage-meter";
 /** Package version reported by `inspect`. */
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 /** Build stamp shared with the Client half (diagnostics only). */
-export const BUILD = "2026-12-20.2";
+export const BUILD = "2026-12-24.1";
 /** Upper bound on one request body (no images ride this route). */
 const MAX_BODY_BYTES = 64 * 1024;
 /** Stored sessions one history scan reads at most. */
