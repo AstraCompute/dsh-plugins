@@ -1,12 +1,12 @@
 {
   "name": "dsh-usage-meter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "三个独立的用量计数器：单步最高 tok/s 记录、当前项目累计 Token、GLM Coding Plan 额度与 DeepSeek 余额；不替换官方统计药丸。Three independent usage counters beside the shipped composer pills: peak tok/s record, project token total, coding-plan quota and balance.",
   "license": "MIT",
   "engines": {
-    "dsh": "^0.3.0-rc.2"
+    "dsh": ">=0.4.0-alpha.1 <0.5.0"
   },
   "exports": {
     ".": "./index.js",

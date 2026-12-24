@@ -21,7 +21,7 @@
 
 ## 安装
 
-在 DSH 的 **Plugins › Add plugin** 里填 `github:AstraCompute/dsh-plugins#path:/composer/dsh-usage-meter`（跟随合集仓库的 `main`）或 `github:AstraCompute/dsh-plugins#dsh-usage-meter`（按插件分支，分支根目录就是本包）；本地开发选择本目录（软链安装），或由 agent 调用 `plugin_manager install_bundle`（target = 任一地址）。要求 DSH `^0.3.0-rc.2`。
+在 DSH 的 **Plugins › Add plugin** 里填 `github:AstraCompute/dsh-plugins#path:/composer/dsh-usage-meter`（跟随合集仓库的 `main`）或 `github:AstraCompute/dsh-plugins#dsh-usage-meter`（按插件分支，分支根目录就是本包）；本地开发选择本目录（软链安装），或由 agent 调用 `plugin_manager install_bundle`（target = 任一地址）。要求 DSH `>=0.4.0-alpha.1 <0.5.0`（1.0.1 起；此前为 `^0.3.0-rc.2`）。
 
 ## 配置（插件行的 `config`）
 
@@ -117,3 +117,13 @@ npm test        # test/unit.mjs（Host 侧 fold / quota / history / store）
 对话内容居中的最小复现页：`node test/browser/center-check.mjs` 生成 `test/browser/.cache/center-check.html`，用 `layout_assert` 检查（见上节）。
 
 2 档「只留日历」：`node test/browser/harness.mjs` 后用 `layout_assert` 打开 `index.html?w=864&maxh=700`（`maxh` 压矮面板，触发 2 档），断言 `[data-usage-meter=daily]` 内 `.dum-dayHead / .dum-daySummary / .dum-srcStatus / .dum-donutRow / .dum-dayFoot` 的 `display` 均为 `none`、`.dum-cal` 宽 262px、面板 `scrollHeight <= clientHeight`；`test/client.mjs` 另有静态契约测试锁定这组选择器与 2 档脚注的 `flex-wrap:nowrap`。没有 `layout_audit`（未装 `dsh-layout-guard`）的机器——包括 Windows——用 Edge / Chrome 打开 harness 打印的同一 URL（再加 `&maxh=600`）目视核对：只应剩日历，脚注单行、无滚动条。
+
+
+## 变更记录
+
+### 1.0.1 — 2026-12-24
+
+- **适配 DSH 0.4.0-alpha.1**。根因：`engines.dsh` 仍声明 `^0.3.0-rc.2`，0.4.0-alpha.1 的启动器把整个 bundle 判为不兼容并跳过（`skipping profile bundle "dsh-usage-meter": ... incompatible with dsh 0.4.0-alpha.1`），Host 行与客户端模块都不加载。
+- 改动：`engines.dsh` 改为 `>=0.4.0-alpha.1 <0.5.0`；版本号 1.0.0 → 1.0.1；诊断用构建戳 2026-12-20.1 → 2026-12-24.1（`index.js` 与 `client.js` 同步）。
+- 已按升级指引逐节核对（v0.3.0-rc.2 → v0.3.0-rc.3 → v0.3.0-rc.4 → v0.4.0-alpha.1）：本插件用到的表面均未变更——Host 侧 `sessions` 服务（`list` / `get`）、`session/event` 事件（`(session, event)`，未打标签的监听器保持全局）、`sessionData.open(id, { mode: 'read' })`、`credentials` 的 `resolve` / `set` / `unset`、`deepseekAccount.getPlatformSession()`、`webServer.register({ kind: 'exact', ... })`、会话持久化目录 `$DSH_HOME/sessions/<projectKey>/<id>/`；Client 侧 `slots` / `locale` 服务、`conversation.composer.dock` 与 `conversation.session.panel.section` 两个 list 槽、标准 props `sessionId` / `t` / `useProjection`、投影 `sessionStats` / `tokenUsage`。`ctx.on` 未使用布尔 prepend 简写，注入的服务键均为普通标识符（无 `remote.` / `connection.` / `uiSession.` 关联键），因此指引中的 `cordis-event-options` 与 `cordis-associate-colon` 两条无需改动代码。
+- 测试：`npm test` 44 项通过（基线与修复后一致）；测试未固化旧版本契约，无需改动。
