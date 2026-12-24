@@ -1,4 +1,4 @@
-# dsh-developer-mode · 开发者模式（v0.3.0 接入创造模式的 DSH 技能面）
+# dsh-developer-mode · 开发者模式（v0.3.1，适配 DSH 0.4.0）
 
 给 DeepSeek Harness 增加一个名为「开发者模式」的 Agent 预设。它不是又一个工具包，而是一套**可验证的工程化开发流程**：装进预设的 persona 硬门禁 + 随包携带的 `dev-workflow` 技能，要求 Agent 在写代码前先探索与复用、实现后先烟测再回归、提交前自查、推送前获得用户明确同意，并且只用真实执行过的命令输出作为“验证通过”的证据。
 
@@ -9,6 +9,8 @@
 > **v0.3.0（2026-12-21）**：定位不变——仍是面向**所有软件工程任务**的泛编程模式；本次把「创造模式」（官方 `cordis` 预设）的 **DSH 插件/组合开发知识面**接进来，并修掉随 DSH 升级积累的兼容遗留：① `skill-filesystem.customSkillDirs` 在本包 `dev-workflow`（保持第 1 项）之外，第 2 项挂载官方 `@deepseek-ai/dsh-agent-preset/skills`（`dsh-doc`、`dsh-upgrade-plugin`），**按包解析不复制**，随 DSH 升级自动更新；② persona 只在【1 探索与复用】改了一句路由指针——“涉及 DSH 本身才先加载 `dsh-doc`，DSH 事实以它为准，泛编程任务照常探索”，0–8 门禁一字未动；③ 工具面对齐官方 standard/cordis：补 `tool-schedule`、`tool-plugin-market`，并像官方一样 `excludedSkills: [official-plugins, personalized-pages]`；④ delegation 组按 0.2.1-rc.1 / 0.2.2-rc.1 升级指南改为 `modelSelection + modelDiscovery` 与 `interrupt: false`；⑤ persona/SKILL 中过时的 `cordis_inspect_list/query` 改为 0.2.2-rc.3 起的 `cordis_inspect`；⑥ `order` 5→7（5 为 cordis、6 为 file-edit 占用）；⑦ `npm test` 新增 v0.3 契约断言。实测宿主 0.3.0-rc.4。
 >
 > **升级注意**：DSH 把 bundle patch 与 profile 的 `cordis.patch.yml` 合成到同一棵 root tree，同 id 行**后写者胜**。如果你的 profile 里存有 `preset-developer` 覆盖块（Web 编辑器保存或旧版安装会留下），它会整体替换本 bundle 的声明——升级后必须同步或删除它，否则新内容不会生效；安装后请新建会话核对技能目录是否出现 `dsh-doc`。
+
+> **v0.3.1（2026-12-24）**：修复 DSH 升级到 0.4.0-alpha.1 后「新建会话失败：agent-preset/invalid: workflow-ptc (@deepseek-ai/dsh-workflow-ptc): never started tool-workflow (@deepseek-ai/dsh-tool-workflow): never started」。根因：DSH 0.3.0-rc.3 起已移除 workflow / Ralph 工具与引擎（升级指南 `v0.3.0-rc.3/workflow-ralph-removal`），而本预设的 delegation 组仍引用这两个包，整个预设被判无效；它又是档案的默认预设（`selectedDefault: developer`），于是每次新建会话都失败。① 移除 `workflow-ptc`、`tool-workflow` 两行及只服务于它们的 `workflowEngine` 隔离；② `engines.dsh` 收窄为 `>=0.4.0-alpha.1 <0.5.0`（下界原样带预发布后缀）；③ `npm test` 新增「不引用已移除的 workflow / Ralph 条目」回归断言。**升级注意**：若 profile 的 `cordis.patch.yml` 里存有 `preset-developer` 覆盖块，它会整体替换本声明，必须同步删除其中这两行，否则修复不生效。
 
 ## 与「创造模式」的关系
 
@@ -65,7 +67,7 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 
 安装后：
 
-1. `plugin_manager` `list_bundles` 应能看到 `dsh-developer-mode`（v0.3.0）；
+1. `plugin_manager` `list_bundles` 应能看到 `dsh-developer-mode`（v0.3.1）；
 2. `list_plugins` 中 `preset-developer` 行应处于 enabled 状态（激活失败会带 diagnostic 留在 roster 上，但无法建会话）；
 3. **新建会话** → 打开模式选择器 → 选中「开发者模式」；
 4. 想让它成为所有新会话的默认模式：在 Settings 的模式/预设设置里把默认项设为「开发者模式」（已有会话不受影响）。
