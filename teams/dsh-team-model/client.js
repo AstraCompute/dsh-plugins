@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
 		const { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-17.12";
+		const BUILD = "2026-12-24.14";
 		const NS = "team-model";
 		/** Package name; keys the plugin-page configuration section. */
 		const PACKAGE = "dsh-team-model";
@@ -1611,7 +1611,9 @@ window.__ModuleLoader__.load({
 		/* plugin                                                            */
 		/* ---------------------------------------------------------------- */
 
-		const inject = ["slots", "locale", "remote", "remote.models", "configForms"];
+		// Associated service keys use `:` (DSH upgrade guide v0.4.0-alpha.1
+		// cordis-associate-colon); property access stays `ctx.remote.models`.
+		const inject = ["slots", "locale", "remote", "remote:models", "configForms"];
 
 		function apply(ctx) {
 			console.info("[team-model] client bundle " + BUILD);
@@ -1657,7 +1659,7 @@ window.__ModuleLoader__.load({
 			// The Agent preset roster comes from an optional remote namespace; the
 			// preset selects simply stay empty where it is not served.
 			let presetsRemote;
-			ctx.inject(["remote.agentPresets"], (scope) => {
+			ctx.inject(["remote:agentPresets"], (scope) => {
 				presetsRemote = scope.remote.agentPresets;
 				const roster = () => { void current.loadPresets(presetsRemote); };
 				roster();
