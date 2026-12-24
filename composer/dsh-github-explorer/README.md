@@ -125,6 +125,14 @@ node test/browser/harness.mjs   # 构建真实 React + 真实 client.js 的 file
 - `skills/github/`：挂载到全局技能层的 `github` 技能（SKILL.md + references/gh-recipes.md + 上游许可证）。
 - `locale/zh.json`、`locale/en.json`：插件管理器显示的标题与描述；页面字典内嵌在 `client.js`，测试会校验两者键一致。
 
+## 变更记录
+
+### 1.2.2（2026-12-24）
+
+- 适配 DSH 0.4.0-alpha.1。根因：`engines.dsh` 仍声明 `^0.3.0-rc.4`，启动器把整个 bundle 判为 `incompatible with dsh 0.4.0-alpha.1` 并跳过（`skipping profile bundle "dsh-github-explorer"`），侧栏 GitHub 面板与推送门禁都不会加载。改为 `>=0.4.0-alpha.1 <0.5.0`。
+- 逐条核对 v0.3.0-rc.4 与 v0.4.0-alpha.1 两节升级指引并对照 0.4.0-alpha.1 安装源码：本插件用到的表面均未变更——`tools/pre-execute` waterfall 事件、`PreToolDecision` / `ToolExecution` / `ToolDefinition` 形状、`tools` / `skills` / `webServer` / `credentials` / `workingDirectory` / `approval` 服务名、`ctx.on(..., { prepend: true })`（本就使用 `EventOptions` 对象形式，未使用布尔简写）、Client 的 `main` keyed 槽与 `sidebar.panellist` list 槽、`ctx.locale.register/bind`。不涉及 JobRegistry、子代理、`agentCarrier`、workspace v3 或关联服务键名；未发现变更表面，因此没有代码改动。
+- 版本号 1.2.1 → 1.2.2，诊断用 BUILD 戳更新为 `2026-12-24.01`（Host 与 Client 保持一致）。
+
 ## 许可证
 
 MIT。`skills/github/` 的技能文本改写自 MIT 许可的 Arete-Consortium/ai-skills，版权归其作者所有。
