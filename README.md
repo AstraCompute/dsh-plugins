@@ -8,16 +8,17 @@ A collection of plugins for DeepSeek Harness. Every subdirectory is a self-conta
 
 | 分类 | 插件 | 版本 | 做什么 | `engines.dsh` |
 | --- | --- | --- | --- | --- |
-| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.3.3 | 「开发者模式」：面向所有软件工程任务的 0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能；v0.3 起同时挂载官方 `dsh-doc` / `dsh-upgrade-plugin` 技能面，覆盖 DSH 插件与组合开发；v0.3.1 移除已退役的 workflow 工具行；v0.3.3 对齐 DSH 0.4.1 内置预设基线（progress-updates / tool-cua / 扁平化子代理行） | `>=0.4.1-alpha.1 <0.5.0` |
-| `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.3 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit`；v1.0.3 对齐 DSH 0.4.1 内置预设基线（progress-updates / tool-cua） | `>=0.4.1-alpha.1 <0.5.0` |
+| `presets/` Agent 预设 | [dsh-developer-mode](presets/dsh-developer-mode) | 0.3.4 | 「开发者模式」：面向所有软件工程任务的 0→8 阶段工程门禁（探索复用 → 开发 → 烟测/回归 → Git → GitHub → 交付）+ `dev-workflow` 技能；v0.3 起同时挂载官方 `dsh-doc` / `dsh-upgrade-plugin` 技能面，覆盖 DSH 插件与组合开发；v0.3.1 移除已退役的 workflow 工具行；v0.3.3 对齐 DSH 0.4.1 内置预设基线（progress-updates / tool-cua / 扁平化子代理行）；v0.3.4 `tool-cua` 行按包是否可解析条件启用，兼容 DSH 0.4.0-rc.x | `>=0.4.0-rc.2 <0.5.0` |
+| `presets/` | [dsh-file-edit-mode](presets/dsh-file-edit-mode) | 1.0.4 | 「文件编辑模式」：Word / PPT / Excel / PDF / LaTeX 编辑与交付前验证，自带 `doc_validate` / `latex_build` / `pdf_edit`；v1.0.3 对齐 DSH 0.4.1 内置预设基线（progress-updates / tool-cua）；v1.0.4 `tool-cua` 行条件启用，兼容 DSH 0.4.0-rc.x | `>=0.4.0-rc.2 <0.5.0` |
 | `composer/` 输入框与会话界面 | [dsh-screenshot](composer/dsh-screenshot) | 0.2.0 | 输入框「＋」截图：框选后图片直接进输入框（macOS 系统框选 / Windows 整屏 + 裁剪，可隐藏本窗口） | 未声明 |
-| `composer/` | [dsh-queue-plus](composer/dsh-queue-plus) | 1.2.3 | 排队消息增强：改图 / 改字 / 拖拽排序 / 暂停继续 / 撤销删除；v1.2.3 改读 DSH 0.4.1 的 `SessionSnapshot.inbox` | `>=0.4.1-alpha.1 <0.5.0` |
+| `composer/` | [dsh-queue-plus](composer/dsh-queue-plus) | 1.2.4 | 排队消息增强：改图 / 改字 / 拖拽排序 / 暂停继续 / 撤销删除；v1.2.3 改读 DSH 0.4.1 的 `SessionSnapshot.inbox`；v1.2.4 双读数据源（0.4.0-rc.x 用 `useProjection("inbox")` + `pendingSubmissions`，0.4.1 用 `session.inbox.queue`） | `>=0.4.0-rc.2 <0.5.0` |
 | `composer/` | [dsh-usage-meter](composer/dsh-usage-meter) | 1.0.2 | 单步最高 tok/s、项目累计 Token、GLM Coding Plan 额度与重置卡、DeepSeek 余额 | `>=0.4.0-rc.1 <0.5.0` |
 | `composer/` | [dsh-file-tree](composer/dsh-file-tree) | 1.0.2 | 「文件树」页签（轨迹之后）：带大小占比条的目录树 + 可钻取矩形图，搜索 / 隐藏文件 / 排序 | `>=0.4.0-rc.1 <0.5.0` |
 | `composer/` | [dsh-git-graph](composer/dsh-git-graph) | 1.0.2 | 「Git 树」页签（轨迹之后）：SVG 泳道提交图、工作区状态摘要、分支筹码、搜索、提交改动文件 | `>=0.4.0-rc.1 <0.5.0` |
 | `composer/` | [dsh-github-explorer](composer/dsh-github-explorer) | 1.2.3 | 左侧栏「GitHub」面板（插件 / 自动化任务之后）：个人与组织仓库、可见性、你的权限角色、协作者、Stars/Forks/Issues、最近推送；令牌存入 DSH 凭据存储。兼任 **DSH GitHub 推送权限管理器**：以仓库为主体选门禁（放行 / 需要允许 / 禁止 / 自定义），另有总开关与默认门禁，Host 在 `git push`、`gh pr` 等写操作前允许 / 询问 / 拒绝并记录；内置 `github` 技能与 `github_permission` 工具 | `>=0.4.0-rc.1 <0.5.0` |
 | `teams/` 智能体团队 | [dsh-team-model](teams/dsh-team-model) | 1.0.3 | 「设置 › 团队模型」：团队默认模型、成员类型（explore / build / review / edit）分流与预设、团队规模上限、自动压缩阈值 | `>=0.4.0-rc.1 <0.5.0` |
 | `composer/` | [dsh-message-recall-local](composer/dsh-message-recall-local) | 0.3.1-local.2 | 「消息撤回 / 删除」：逐条撤回或删除消息、删此处及之后、重 roll，写入 append-only 墓碑并同步移出模型上下文与界面；基于 @kyle123740/dsh-message-recall 0.3.1（MIT）的本地分支，适配 DSH 0.4.0-rc.1 | `>=0.4.0-rc.1 <0.5.0` |
+| `guards/` 守护与回退 | [dsh-default-preset-guard](guards/dsh-default-preset-guard) | 1.0.1 | 「默认预设回退守护」：默认 Agent 预设在 DSH 升级后失效时，新建会话自动改用可用预设（不改写用户选择），并在输入框工具栏提示原因与恢复方式；预设修好后自动恢复 | `>=0.4.0-rc.1 <0.5.0` |
 
 
 ## 安装
