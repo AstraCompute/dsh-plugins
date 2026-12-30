@@ -123,14 +123,30 @@ test('v0.3 契约：挂载官方 dsh-doc 技能面、对齐官方工具面、del
 
 test('engines.dsh 以当前实测宿主为下界（带预发布后缀），并覆盖到 0.5.0 之前', () => {
   const range = pkg.engines?.dsh;
-  // 下界原样写运行版本（含预发布后缀）：按 dsh-version.md，`^0.4.0` 会拒绝 0.4.0-alpha.1
-  assert.equal(range, '>=0.4.0-alpha.1 <0.5.0');
-  assert.ok(satisfies(range, '0.4.0-alpha.1'), '实测宿主 0.4.0-alpha.1 必须在范围内');
-  assert.ok(satisfies(range, '0.4.0-rc.1'), '0.4.0 的后续预发布版应在范围内');
-  assert.ok(satisfies(range, '0.4.0'), '0.4.0 正式版应在范围内');
+  // 下界原样写运行版本（含预发布后缀）：按 dsh-version.md，`^0.4.1` 会拒绝 0.4.1-alpha.1；
+  // v0.3.3 起 patch 引用 progress-updates / tool-cua（0.4.1 新增包），0.4.0-rc.x 必须排除。
+  assert.equal(range, '>=0.4.1-alpha.1 <0.5.0');
+  assert.ok(satisfies(range, '0.4.1-alpha.1'), '实测宿主 0.4.1-alpha.1 必须在范围内');
+  assert.ok(satisfies(range, '0.4.1'), '0.4.1 正式版应在范围内');
+  assert.ok(!satisfies(range, '0.4.0'), '0.4.0 正式版早于 0.4.1-alpha.1，应排除');
   assert.ok(satisfies(range, '0.4.3'), '0.4.x 应在范围内');
+  assert.ok(!satisfies(range, '0.4.0-rc.1'), '0.4.0-rc.1 没有 progress-updates / tool-cua，应排除');
   assert.ok(!satisfies(range, '0.3.0-rc.4'), '0.3.x 宿主不再作为验证目标，应排除');
   assert.ok(!satisfies(range, '0.5.0'), '0.5.0 未验证，应排除');
+});
+
+test('v0.3.3 契约：对齐 0.4.1-alpha.1 内置预设基线（progress-updates、tool-cua、扁平化的子代理行）', () => {
+  // 指南 v0.4.1-alpha.1/session-modes 第 5 条：覆盖/声明要以新默认声明为基础。
+  // progress-updates 紧跟 persona（与内置 standard/ptc 的位置一致）
+  assert.match(patch, /- id: persona\n\s+name: '@deepseek-ai\/dsh-persona'\n\s+config:\n\s+prefix: \|-\n(?:[^\n]*\n)+?\s+- id: progress-updates\n\s+name: '@deepseek-ai\/dsh-progress-updates'\n\s+- id: agent-instructions\n/);
+  // 指南 v0.4.1-alpha.1/cua-preset-tools：自定义预设需显式加载 tool-cua 才保留电脑操作；
+  // 本预设走原生逐个工具（无 tool-registry-ptc），所以暴露 cua_run_code，紧跟 tool-jobs。
+  assert.match(patch, /- id: tool-jobs\n\s+name: '@deepseek-ai\/dsh-tool-jobs'\n\s+- id: tool-cua\n\s+name: '@deepseek-ai\/dsh-tool-cua'\n\s+config:\n\s+exposedTool: cua_run_code\n/);
+  // 0.4.1 内置预设不再用 cordis:group 包裹子代理工具：三行必须直接位于 plugins 顶层。
+  assert.doesNotMatch(patch, /- id: delegation\n/, 'delegation 组包裹已退役');
+  for (const id of ['tool-subagent-control', 'tool-subagent', 'tool-subagent-fork']) {
+    assert.match(patch, new RegExp(`^          - id: ${id}\n`, 'm'), `${id} 应为 plugins 顶层的直接行`);
+  }
 });
 
 test('patch 不再引用 DSH 0.3.0-rc.3 移除的 workflow / Ralph 条目及其 workflowEngine 隔离', () => {

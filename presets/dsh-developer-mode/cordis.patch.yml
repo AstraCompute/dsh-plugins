@@ -1,4 +1,4 @@
-# dsh-developer-mode bundle patch（v0.3.1「移除 DSH 0.3.0-rc.3 起已退役的 workflow 行」）
+# dsh-developer-mode bundle patch（v0.3.3「对齐 DSH 0.4.1-alpha.1 内置预设基线」）
 #
 # v0.3 变更：在保持「泛软件工程」定位与 0–8 门禁不变的前提下，补上 DSH 插件/组合开发
 # 所需的知识面——skill-filesystem 同时挂载本包 skills/（dev-workflow，保持第 1 项）与官方
@@ -15,6 +15,15 @@
 # 以及只服务于它们的 workflowEngine 隔离。DSH 0.4.0-alpha.1 已没有这两个包，保留会让整个预设被判
 # agent-preset/invalid；而本预设常被设为档案默认预设（selectedDefault），结果是每一次新建会话都失败。
 # engines.dsh 相应收窄为 >=0.4.0-alpha.1 <0.5.0（下界原样带预发布后缀，见 dsh-version.md）。
+#
+# v0.3.3 变更（2026-12-30）：按升级指南 v0.4.1-alpha.1 对齐内置 standard/ptc 预设基线：
+#   1. 新增 progress-updates（@deepseek-ai/dsh-progress-updates，紧跟 persona）；
+#   2. 新增 tool-cua（@deepseek-ai/dsh-tool-cua，exposedTool: cua_run_code；指南 cua-preset-tools：
+#      0.4.1 起原生提供方不再给每个 Agent 注册 CUA 工具，自定义预设需显式加载才能保留电脑操作）；
+#   3. 移除 delegation 这一层普通 cordis:group 包裹，tool-subagent-control / tool-subagent /
+#      tool-subagent-fork 改为与官方预设一致的直接行（0.4.1 内置预设已扁平化）。
+#   profile 的 cordis.patch.yml 若存在 id=preset-developer 的覆盖块，需同步以上三点（见下方「注意」）。
+#   engines.dsh 下界提到 >=0.4.1-alpha.1（progress-updates / tool-cua 为 0.4.1 新增包）。
 #
 # 用途：向 profile 插入一条「开发者模式」Agent 预设（Loader 行 id=preset-developer，
 # preset id=developer，order=7）。安装后新建会话的模式选择器里会多出「开发者模式」；
@@ -72,6 +81,8 @@
                 【8 交付】最终回复必须包含：做了什么、为什么这么做、如何验证（命令与结果）、改动文件清单、风险与后续建议，并复盘至少一条流程改进。没有运行过的验证不得声称通过。
 
                 【通用纪律】探索先于实现，复用先于新建，证据先于断言，测试先于提交。任何破坏性操作（reset --hard、clean -fd、push --force、rebase 已推送分支、gh pr merge --admin、删仓库/分支、改 profile）必须先获用户明确确认；无远端/无权限/gh 缺失或未登录时说明原因并降级交付，禁止伪造 PR。需要细则时加载 dev-workflow 技能；tdd / code-review / diagnosing-bugs / setup-pre-commit / pr 是可选外部技能，缺失时跳过并在交付中说明，不要卡住。遇到失败先定位根因，不用重试、注释、try/catch 掩盖问题。
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -92,6 +103,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-cua
+            name: '@deepseek-ai/dsh-tool-cua'
+            config:
+              exposedTool: cua_run_code
           - id: tool-schedule
             name: '@deepseek-ai/dsh-tool-schedule'
           - id: command-goal
@@ -136,37 +151,34 @@
                   thresholdChars: 8192
                   headChars: 4096
                   tailChars: 1024
-          - id: delegation
-            name: cordis:group
-            group: true
+          # delegation 子代理工具面（v0.3.3 起与 0.4.1 内置预设一致，不再套 cordis:group 包裹）。
+          # DSH 0.3.0-rc.3 起移除了 workflow / Ralph 工具与引擎（升级指南 workflow-ralph-removal）：
+          # 这里没有 workflow-ptc / tool-workflow 行，也不保留只服务于它们的 workflowEngine 隔离。
+          # 保留会让整个预设在 0.4.x 被判 agent-preset/invalid；它常被设为默认预设，新会话将全部失败。
+          - id: tool-subagent-control
+            name: '@deepseek-ai/dsh-tool-subagent-control'
             config:
-              - id: tool-subagent-control
-                name: '@deepseek-ai/dsh-tool-subagent-control'
-                config:
-                  # 与官方 standard/cordis 内置行为一致（v0.2.2-rc.1 指南
-                  # subagent-interrupt-default）：不向模型提供 interrupt_agent。
-                  interrupt: false
-              # DSH 0.2.1-rc.1 起移除了 @deepseek-ai/dsh-tool-subagent-control/list-agents
-              # 子路径导出（list_agents 已并入主插件，见指南 subagent-control-tools）；
-              # 旧版独立的 list-agents 行会让整个「开发者模式」预设被判为 broken，
-              # 进而导致新会话无法创建。
-              - id: tool-subagent
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: spawn
-                  toolName: subagent
-                  # modelSelectionSettings 已被 modelSelection 取代；发现工具需要
-                  # modelDiscovery: true（每个工具作用域只允许一个发现所有者）。
-                  modelSelection: true
-                  modelDiscovery: true
-              - id: tool-subagent-fork
-                name: '@deepseek-ai/dsh-tool-subagent'
-                config:
-                  provider: fork
-                  toolName: subagent_fork
-              # DSH 0.3.0-rc.3 起移除了 workflow / Ralph 工具与引擎（升级指南 workflow-ralph-removal）：
-              # 这里不再有 workflow-ptc / tool-workflow 行，也不保留只服务于它们的 workflowEngine 隔离。
-              # 保留会让整个预设在 0.4.x 被判 agent-preset/invalid；它常被设为默认预设，新会话将全部失败。
+              # 与官方 standard/ptc 内置行为一致（v0.2.2-rc.1 指南
+              # subagent-interrupt-default）：不向模型提供 interrupt_agent。
+              interrupt: false
+          # DSH 0.2.1-rc.1 起移除了 @deepseek-ai/dsh-tool-subagent-control/list-agents
+          # 子路径导出（list_agents 已并入主插件，见指南 subagent-control-tools）；
+          # 旧版独立的 list-agents 行会让整个「开发者模式」预设被判为 broken，
+          # 进而导致新会话无法创建。
+          - id: tool-subagent
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: subagent
+              # modelSelectionSettings 已被 modelSelection 取代；发现工具需要
+              # modelDiscovery: true（每个工具作用域只允许一个发现所有者）。
+              modelSelection: true
+              modelDiscovery: true
+          - id: tool-subagent-fork
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: fork
+              toolName: subagent_fork
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
