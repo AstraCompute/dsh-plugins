@@ -13,9 +13,10 @@
  * - the automatic compaction threshold (global, and per lead model), written
  *   by the Host into every Agent preset declaration that carries the row;
  * - teammate types (id / label / keywords / Agent preset) and N lead
- *   configuration cards: teammate default, per-type models, cap and
- *   compaction threshold, persisted as `leads` / `pairs` / `rules` so even an
- *   all-default card survives a reload;
+ *   configurations (teammate default, per-type models, cap and compaction
+ *   threshold, persisted as `leads` / `pairs` / `rules` so even an all-default
+ *   card survives a reload); one card shows at a time and the lead-model
+ *   select in its head switches between them;
  * - the Host's recent routing decisions, so the user can see why a teammate
  *   got (or kept) its model.
  *
@@ -41,7 +42,7 @@ window.__ModuleLoader__.load({
 		const { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } = React;
 		const h = React.createElement;
 
-		const BUILD = "2026-12-24.14";
+		const BUILD = "2026-12-27.16";
 		const NS = "team-model";
 		/** Package name; keys the plugin-page configuration section. */
 		const PACKAGE = "dsh-team-model";
@@ -53,8 +54,8 @@ window.__ModuleLoader__.load({
 		const LIMIT_FIELD = "maxActiveSubagents";
 		/** Shipped default when the namespace has not resolved a value yet. */
 		const LIMIT_DEFAULT = 8;
-		/** Shipped compaction threshold (window fraction) when the setting has not resolved one. */
-		const RATIO_DEFAULT = 0.8;
+		/** Shipped compaction threshold (window fraction) when the setting has not resolved one; DSH 0.4.0-alpha.2 raised it from 0.8 to 0.9. */
+		const RATIO_DEFAULT = 0.9;
 		/** Percent steps offered in the menus. */
 		const RATIO_CHOICES = Object.freeze([50, 55, 60, 65, 70, 75, 80, 85, 90, 95]);
 		/** Values offered for a teammate cap. */
@@ -96,7 +97,7 @@ window.__ModuleLoader__.load({
 			"preset.edit": "编辑",
 			"lead.title": "按主模型配置成员模型",
 			"page.navTitle": "团队模型",
-			"lead.hint": "每个主模型一套配置：主模型用它时，成员按这套里的子代理默认模型和各「类型」模型运行。可以添加任意多套。优先级：委派时显式指定 › 类型模型 › 子代理默认模型 › 团队默认模型 › 跟随主模型。更改立即对所有会话生效。",
+			"lead.hint": "每个主模型一套配置，这里一次只显示一套：在「主模型」下拉里换一个模型就切到它的那套（标「已配置」的已有配置，没标的选中即新建一套，保存后生效）。主模型用它时，成员按这套里的子代理默认模型和各「类型」模型运行。优先级：委派时显式指定 › 类型模型 › 子代理默认模型 › 团队默认模型 › 跟随主模型。更改立即对所有会话生效。",
 			"lead.pick": "主模型",
 			"lead.pickPlaceholder": "选择要配置的主模型…",
 			"lead.defaultLabel": "子代理默认模型",
@@ -105,9 +106,9 @@ window.__ModuleLoader__.load({
 			"lead.defaultFollow": "跟随团队默认模型",
 			"lead.typeFollow": "跟随子代理默认",
 			"lead.clear": "清除 {lead} 的配置",
-			"lead.addCard": "添加主模型配置",
-			"lead.cardIndex": "第 {index} 套",
-			"lead.emptyCard": "先为这套配置选一个主模型。",
+			"lead.cardIndex": "第 {index} / {total} 套",
+			"lead.configured": "已配置",
+			"lead.noneYet": "还没有配置。在「主模型」下拉里选一个模型，就开始为它配置；之后换个主模型即可查看另一套或再新建一套。",
 			"limits.title": "团队规模",
 			"limits.ceilingHint": "运行时硬上限目前为 {ceiling}（= 全局与各套上限中的最大值，由本插件自动写入 DSH 自带的 subagent 设置）。",
 			"limits.hint": "同一主 Agent 下所有层级同时存活的团队成员总数（主 Agent 不计入）。达到上限后再启动成员会被拒绝，直到有成员结束；改动后立即对所有会话生效。",
@@ -123,14 +124,16 @@ window.__ModuleLoader__.load({
 			"types.save.failed": "无法保存分流设置：{message}",
 			"types.save.conflict": "分流设置已在别处更新，已重新加载，请重试。",
 			"page.teamDefault": "团队默认模型",
-			"page.teamDefaultHint": "成员未按类型分流时使用的模型，改动后对所有会话立即生效。",
+			"page.teamDefaultHint": "成员未按类型 / 子代理默认分流时使用的模型。它与官方「插件 › 子智能体 › 模型选择」里的「子智能体默认模型」是同一项；官方工具层的调动规则屏蔽期间，由本插件套用。改动后对所有会话立即生效。",
+			"routing.bypassed": "官方子代理模型调动规则已屏蔽（各预设 tool-subagent 行 modelSelection=false）：子代理先继承主模型，再由本页决定，主 Agent 也无法再显式指定。",
+			"routing.active": "官方子代理模型调动规则仍在生效：主 Agent 可显式指定成员模型，官方「子智能体默认模型」会先于本页套用。要让本页完全做主，请把各预设 tool-subagent 行的 modelSelection / modelDiscovery 改为 false，然后新开会话。",
 			"page.quickAdd": "快速添加预置类型：",
 			"page.howTitle": "它是怎么生效的",
 			"page.howSteps": [
 				"主 Agent 调用 subagent 启动成员时，Host 先读这条委派的描述（description）。",
 				"按顺序用每个类型的关键字去匹配描述（英文按词边界、中文按子串、不分大小写；类型 id 本身也算关键字），先命中的类型胜出。",
 				"命中的类型若设了 Agent 预设，成员在跑第一步之前切换到该预设。",
-				"模型按「委派时显式指定 › 该主模型的类型模型 › 该主模型的子代理默认 › 团队默认 › 跟随主模型」取第一个命中的，同样在第一步之前切换。",
+				"模型按「委派时显式指定 › 该主模型的类型模型 › 该主模型的子代理默认 › 团队默认模型 › 跟随主模型」取第一个命中的，同样在第一步之前切换。团队默认模型也由本插件套用，不依赖官方工具层；官方调动规则屏蔽期间不会有「显式指定」。",
 				"以下情况不处理：subagent_fork 分叉出的成员（共享对话，只能跟主模型）、恢复的成员、规则里的模型不在目录中。"
 			],
 			"page.howCheck": "想知道某次委派有没有生效，看下面的「最近分流记录」。",
@@ -153,6 +156,7 @@ window.__ModuleLoader__.load({
 			"recent.lead": "主模型 {model}",
 			"recent.routed.type": "类型模型 → {model}",
 			"recent.routed.pair": "子代理默认 → {model}",
+			"recent.routed.team": "团队默认模型 → {model}",
 			"compaction.title": "自动上下文压缩",
 			"compaction.globalLabel": "全局压缩阈值",
 			"compaction.globalHint": "上下文用量达到模型窗口的这个百分比时自动压缩（DSH 自带的 compaction-basic 设置，改了即时生效）。",
@@ -211,7 +215,7 @@ window.__ModuleLoader__.load({
 			"preset.edit": "Edit",
 			"lead.title": "Teammate models per lead model",
 			"page.navTitle": "Team model",
-			"lead.hint": "One configuration per lead model: while the lead runs on that model, teammates follow its teammate default and type models. Add as many as you like. Priority: explicit choice at delegation › type model › teammate default › team default › follow the lead. Applies to every session at once.",
+			"lead.hint": "One configuration per lead model, and one shows at a time: pick another model in the lead select to switch to its configuration (models marked “configured” already have one; any other creates a new one, kept once you Save). While the lead runs on that model, teammates follow its teammate default and type models. Priority: explicit choice at delegation › type model › teammate default › team default › follow the lead. Applies to every session at once.",
 			"lead.pick": "Lead model",
 			"lead.pickPlaceholder": "Pick a lead model to configure…",
 			"lead.defaultLabel": "Teammate default model",
@@ -220,9 +224,9 @@ window.__ModuleLoader__.load({
 			"lead.defaultFollow": "Same as team default",
 			"lead.typeFollow": "Same as teammate default",
 			"lead.clear": "Clear configuration for {lead}",
-			"lead.addCard": "Add lead model configuration",
-			"lead.cardIndex": "Configuration {index}",
-			"lead.emptyCard": "Pick a lead model for this configuration first.",
+			"lead.cardIndex": "Configuration {index} / {total}",
+			"lead.configured": "configured",
+			"lead.noneYet": "No configuration yet. Pick a model in the lead select to start one; switch leads later to view another or add more.",
 			"limits.title": "Team size",
 			"limits.ceilingHint": "The runtime ceiling is currently {ceiling} (the largest of the global and per-lead caps, written by this plugin into the shipped subagent setting).",
 			"limits.hint": "The total number of teammates alive at once across all levels under one lead (the lead itself is not counted). Once the cap is reached, starting another teammate is refused until one finishes; the change applies to every session at once.",
@@ -238,14 +242,16 @@ window.__ModuleLoader__.load({
 			"types.save.failed": "Could not save routing settings: {message}",
 			"types.save.conflict": "The routing settings changed elsewhere; reloaded, please retry.",
 			"page.teamDefault": "Team default model",
-			"page.teamDefaultHint": "The model teammates use unless routed by type; applied to every session at once.",
+			"page.teamDefaultHint": "The model teammates use unless routed by type or by this lead's teammate default. It is the same setting as \"Default Subagent model\" under Plugins › Subagents › Model selection; while the official tool-level routing is switched off, this plugin applies it. Changes apply to every session at once.",
+			"routing.bypassed": "Official Subagent model routing is switched off (tool-subagent rows carry modelSelection=false): a teammate inherits the lead's model first and this page alone decides; the lead can no longer choose a model explicitly.",
+			"routing.active": "Official Subagent model routing is still active: the lead may choose teammate models explicitly, and the official \"Default Subagent model\" applies before this page. To make this page the only router, set modelSelection / modelDiscovery to false on every preset's tool-subagent row, then start a new session.",
 			"page.quickAdd": "Quick-add preset types: ",
 			"page.howTitle": "How it applies",
 			"page.howSteps": [
 				"When the lead starts a teammate with subagent, the Host reads the delegation's description.",
 				"Each type's keywords are matched against it in order (English on word boundaries, CJK as substrings, case-insensitive; the type id counts as a keyword); the first match wins.",
 				"A matched type that names an Agent preset switches the teammate to it before its first step.",
-				"The model is the first hit of: explicit choice at delegation › this lead's type model › this lead's teammate default › team default › follow the lead — also switched before the first step.",
+				"The model is the first hit of: explicit choice at delegation › this lead's type model › this lead's teammate default › team default › follow the lead — also switched before the first step. This plugin applies the team default itself rather than relying on the shipped tool; while the official routing is switched off there is no explicit choice.",
 				"Left alone: teammates forked with subagent_fork (they share the conversation), resumed teammates, and routes missing from the catalog."
 			],
 			"page.howCheck": "To see whether a delegation took effect, check \"Recent routing\" below.",
@@ -268,6 +274,7 @@ window.__ModuleLoader__.load({
 			"recent.lead": "lead {model}",
 			"recent.routed.type": "Type model → {model}",
 			"recent.routed.pair": "Teammate default → {model}",
+			"recent.routed.team": "Team default → {model}",
 			"compaction.title": "Automatic context compaction",
 			"compaction.globalLabel": "Global compaction threshold",
 			"compaction.globalHint": "Context is compacted once it reaches this share of the model window (the shipped compaction-basic setting; applies at once).",
@@ -446,6 +453,14 @@ window.__ModuleLoader__.load({
 			if (typeof provider !== "string" || provider.length === 0) return undefined;
 			if (typeof model !== "string" || model.length === 0) return undefined;
 			return { provider: provider, model: model };
+		}
+
+		/**
+		 * The Host's verdict on the shipped tool-level subagent routing, or
+		 * `null` when the Host did not say (an older Host half, or no answer).
+		 */
+		function projectRouting(value) {
+			return value === "active" || value === "bypassed" || value === "none" ? value : null;
 		}
 
 		/**
@@ -716,7 +731,7 @@ window.__ModuleLoader__.load({
 				// Compaction thresholds come from the Agent preset declarations (read view) and are
 				// written through the same route; `served` is false when no preset carries the row.
 				compaction: { status: "unavailable", value: undefined, writable: false, pending: false, presets: [] },
-				config: { status: "idle", types: EMPTY_TYPES, rules: [], pairs: [], limits: [], globalLimit: null, leads: [], teamModeGate: true, recent: [], revision: 0, source: "config", saving: null, error: null },
+				config: { status: "idle", types: EMPTY_TYPES, rules: [], pairs: [], limits: [], globalLimit: null, leads: [], teamModeGate: true, officialRouting: "unknown", recent: [], revision: 0, source: "config", saving: null, error: null },
 			});
 		let catalogGeneration = 0;
 		let catalogRetry;
@@ -824,6 +839,7 @@ window.__ModuleLoader__.load({
 						globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : null,
 						leads: Array.isArray(value?.leads) ? value.leads.filter((lead) => lead && typeof lead.provider === "string" && typeof lead.model === "string") : [],
 						teamModeGate: value?.teamModeGate !== false,
+						officialRouting: projectRouting(value?.officialRouting?.state) ?? "unknown",
 						recent: Array.isArray(value?.recent) ? value.recent : [],
 						revision: Number.isSafeInteger(value?.revision) ? value.revision : 0,
 						source: value?.source === "state" ? "state" : "config",
@@ -870,6 +886,7 @@ window.__ModuleLoader__.load({
 							globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : next.globalLimit,
 							leads: Array.isArray(value?.leads) ? value.leads : next.leads,
 							teamModeGate: typeof value?.teamModeGate === "boolean" ? value.teamModeGate : next.teamModeGate,
+							officialRouting: projectRouting(value?.officialRouting?.state) ?? state.config.officialRouting,
 							recent: Array.isArray(value?.recent) ? value.recent : current.recent,
 							revision: Number.isSafeInteger(value?.revision) ? value.revision : current.revision + 1,
 							source: value?.source === "state" ? "state" : "config",
@@ -927,6 +944,7 @@ window.__ModuleLoader__.load({
 							globalLimit: Number.isSafeInteger(value?.globalLimit) && value.globalLimit >= 1 ? value.globalLimit : null,
 							leads: Array.isArray(value?.leads) ? value.leads : [],
 							teamModeGate: value?.teamModeGate !== false,
+							officialRouting: projectRouting(value?.officialRouting?.state) ?? state.config.officialRouting,
 							recent: Array.isArray(value?.recent) ? value.recent : [],
 							revision: Number.isSafeInteger(value?.revision) ? value.revision : 0,
 							source: value?.source === "state" ? "state" : "config",
@@ -1048,21 +1066,30 @@ window.__ModuleLoader__.load({
 			});
 		}
 
-		/** One `<select>` over the catalog, grouped by provider, with a leading placeholder option. */
-		function ModelSelect({ value, groups, extraRoutes, placeholder, ariaLabel, disabled, onChange, unavailableLabel }) {
-			const options = [h("option", { key: "", value: "" }, placeholder)];
-			const seen = new Set();
-			for (const route of extraRoutes) {
-				const key = routeKey(route);
-				if (seen.has(key) || groups.some((group) => group.id === route.provider && group.models.some((model) => model.id === route.model))) continue;
-				seen.add(key);
-				const suffix = unavailableLabel ? " (" + unavailableLabel + ")" : "";
-				options.push(h("option", { key: "extra:" + key, value: key }, route.provider + "/" + route.model + suffix));
-			}
-			for (const group of groups) {
-				options.push(h("optgroup", { key: "group:" + group.id, label: group.name },
-					group.models.map((model) => h("option", { key: routeKey({ provider: group.id, model: model.id }), value: routeKey({ provider: group.id, model: model.id }) }, model.name))));
-			}
+	/**
+	 * One `<select>` over the catalog, grouped by provider, with a leading placeholder option
+	 * (omitted when `placeholder` is empty). Keys listed in `marked` get " · markedLabel" appended,
+	 * so a select that switches between configurations can say which leads already have one.
+	 */
+	function ModelSelect({ value, groups, extraRoutes, placeholder, ariaLabel, disabled, onChange, unavailableLabel, marked, markedLabel }) {
+		const markedKeys = Array.isArray(marked) ? marked : [];
+		const mark = (key) => (markedKeys.includes(key) && markedLabel ? " · " + markedLabel : "");
+		const options = placeholder ? [h("option", { key: "", value: "" }, placeholder)] : [];
+		const seen = new Set();
+		for (const route of extraRoutes) {
+			const key = routeKey(route);
+			if (seen.has(key) || groups.some((group) => group.id === route.provider && group.models.some((model) => model.id === route.model))) continue;
+			seen.add(key);
+			const suffix = unavailableLabel ? " (" + unavailableLabel + ")" : "";
+			options.push(h("option", { key: "extra:" + key, value: key }, route.provider + "/" + route.model + suffix + mark(key)));
+		}
+		for (const group of groups) {
+			options.push(h("optgroup", { key: "group:" + group.id, label: group.name },
+				group.models.map((model) => {
+					const key = routeKey({ provider: group.id, model: model.id });
+					return h("option", { key: key, value: key }, model.name + mark(key));
+				})));
+		}
 			return h("select", {
 				className: "dtm-select",
 				"aria-label": ariaLabel,
@@ -1164,7 +1191,8 @@ window.__ModuleLoader__.load({
 		const [ratioBusy, setRatioBusy] = useState(false);
 		const [ratioStatus, setRatioStatus] = useState(null);
 		const [gateStatus, setGateStatus] = useState(null);
-			const config = state.config;
+		const [activeKey, setActiveKey] = useState(null);
+		const config = state.config;
 			const groups = state.catalog.groups;
 			// "Saved but currently unavailable" is a claim about the catalog: it is only true once
 			// the catalog answered and does not list the model. Before that the saved route is
@@ -1258,15 +1286,25 @@ window.__ModuleLoader__.load({
 				if (failure !== null) setDefaultStatus({ tone: "error", text: failure === "unavailable" || failure === "refused" || failure === "disposed" ? t("save.unavailable") : t("save.failed", { message: failure }) });
 			};
 
-			// Lead configurations: one card per entry of `draft.cards` ("" = a fresh card whose lead is not picked yet).
+			// Lead configurations: one per entry of `draft.cards`, but only one card shows at a time.
+			// `activeKey` is the card on screen; it falls back to the first card whenever it is gone
+			// (removed, discarded, or no longer in a re-adopted document) and to "" when none exist.
 			const cardKeys = draft.cards;
+			const activeIndex = cardKeys.includes(activeKey) ? cardKeys.indexOf(activeKey) : 0;
+			const cardKey = cardKeys[activeIndex] ?? "";
 			const pairFor = (route) => resolvePair(draft.pairs, route);
-			const addCard = () => { if (!cardKeys.includes("")) updateCards([...cardKeys, ""]); };
-			const removeCard = (index) => {
-				const lead = routeFromKey(cardKeys[index]);
+			// The head select switches configurations: a lead that already has one is shown as it is;
+			// any other lead gets a new all-default configuration, appended and shown (kept on Save).
+			const switchCard = (nextKey) => {
+				if (nextKey === "" || nextKey === cardKey) return;
+				if (!cardKeys.includes(nextKey)) updateCards([...cardKeys.filter((key) => key !== ""), nextKey]);
+				setActiveKey(nextKey);
+			};
+			const removeCard = () => {
+				const lead = routeFromKey(cardKey);
 				setDraft((current) => {
 					const compaction = { ...(current.compaction ?? {}) };
-					delete compaction[cardKeys[index]];
+					delete compaction[cardKey];
 					return { ...current, compaction };
 				});
 				if (lead !== undefined) {
@@ -1274,34 +1312,14 @@ window.__ModuleLoader__.load({
 					updatePairs(draft.pairs.filter((pair) => !sameRoute(pair.lead, lead)));
 					updateLimits((draft.limits ?? []).filter((entry) => !sameRoute(entry.lead, lead)));
 				}
-				updateCards(cardKeys.filter((_, at) => at !== index));
+				// Show the neighbour of the removed card: the next one, else the previous one.
+				const remaining = cardKeys.filter((_, at) => at !== activeIndex);
+				updateCards(remaining);
+				setActiveKey(remaining[Math.min(activeIndex, remaining.length - 1)] ?? null);
 			};
-			const rekeyCard = (index, nextKey) => {
-				const cardKey = cardKeys[index];
-				const previous = routeFromKey(cardKey);
-				const next = routeFromKey(nextKey);
-				let rules = draft.rules;
-				let pairs = draft.pairs;
-				let limits = draft.limits ?? [];
-				if (previous !== undefined) {
-					rules = rules.filter((rule) => !sameRoute(rule.lead, previous)).concat(next === undefined ? [] : rules.filter((rule) => sameRoute(rule.lead, previous)).map((rule) => ({ ...rule, lead: next })));
-					pairs = pairs.filter((pair) => !sameRoute(pair.lead, previous)).concat(next === undefined ? [] : pairs.filter((pair) => sameRoute(pair.lead, previous)).map((pair) => ({ ...pair, lead: next })));
-					limits = limits.filter((entry) => !sameRoute(entry.lead, previous)).concat(next === undefined ? [] : limits.filter((entry) => sameRoute(entry.lead, previous)).map((entry) => ({ ...entry, lead: next })));
-				}
-				// A lead keeps one card: picking one that already has a card folds this card into it.
-				const cards = cardKeys.slice();
-				cards[index] = nextKey;
-				const deduped = cards.filter((key, at) => key === "" || cards.indexOf(key) === at);
-				const compaction = { ...(draft.compaction ?? {}) };
-				if (cardKey !== undefined && cardKey !== "" && compaction[cardKey] !== undefined && nextKey !== "") {
-					delete compaction[cardKey];
-					compaction[nextKey] = draft.compaction[cardKey];
-				} else if (cardKey !== undefined && cardKey !== "") {
-					delete compaction[cardKey];
-				}
-				setDraft((current) => ({ ...current, rules, pairs, limits, cards: deduped, compaction }));
-				setStatus(null);
-			};
+			const activeLead = routeFromKey(cardKey);
+			const activeLeadName = activeLead === undefined ? "" : routeLabel(activeLead, groups) || activeLead.provider + "/" + activeLead.model;
+			const activePair = activeLead === undefined ? undefined : pairFor(activeLead);
 			const presets = presetTypes(t);
 			const addedIds = new Set(ids);
 			const typeRows = draft.types.map((type, index) => h("div", { key: type.id + ":" + index, className: "dtm-table", "data-dtm-type": type.id },
@@ -1350,6 +1368,8 @@ window.__ModuleLoader__.load({
 				h("section", { className: "dtm-card" },
 					h("h4", null, t("page.teamDefault")),
 					h("p", { className: "dtm-pageHint" }, t("page.teamDefaultHint")),
+					config.officialRouting === "active" ? h("p", { className: "dtm-footStatus", "data-tone": "error", role: "status" }, t("routing.active")) : null,
+					config.officialRouting === "bypassed" ? h("p", { className: "dtm-footStatus", "data-tone": "ok", role: "status" }, t("routing.bypassed")) : null,
 					h("div", { className: "dtm-row" },
 						h("span", { className: "dtm-rowLabel" }, t("option.label")),
 						h(ModelSelect, {
@@ -1442,10 +1462,7 @@ window.__ModuleLoader__.load({
 					h("div", null, h("button", { type: "button", className: "dtm-btn", disabled: saving, onClick: () => { updateTypes([...draft.types, { id: "", label: "", keywords: "", preset: "" }]); } }, t("page.addType"))),
 				),
 				h("section", { className: "dtm-card" },
-					h("h4", { style: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" } },
-						h("span", null, t("lead.title")),
-						h("button", { type: "button", className: "dtm-btn", disabled: saving, onClick: addCard }, "+ " + t("lead.addCard")),
-					),
+					h("h4", null, t("lead.title")),
 					h("p", { className: "dtm-pageHint" }, t("lead.hint")),
 					state.catalog.status !== "ready" ? h("p", { className: "dtm-pageHint" },
 						state.catalog.status === "error" ? t("page.catalogFailed") : t("page.catalogLoading"),
@@ -1453,94 +1470,101 @@ window.__ModuleLoader__.load({
 					) : null,
 					// A provider whose model list failed is the one case where the label is true; say why.
 					...(state.catalog.failures ?? []).map((failure) => h("p", { key: "catalog-failure:" + failure.id, className: "dtm-pageHint" }, t("page.catalogFailure", { name: failure.name, message: failure.message }))),
-				cardKeys.length === 0 ? h("p", { className: "dtm-pageHint" }, t("lead.emptyCard") + " " + t("lead.addCard") + " →") : null,
-					...cardKeys.map((cardKey, index) => {
-						const lead = routeFromKey(cardKey);
-						const leadName = lead === undefined ? "" : routeLabel(lead, groups) || lead.provider + "/" + lead.model;
-						const pair = lead === undefined ? undefined : pairFor(lead);
-						return h("div", { key: "card:" + index + ":" + cardKey, className: "dtm-cardItem", "data-dtm-lead": leadName },
-							h("div", { className: "dtm-row dtm-cardHead" },
-								h("span", { className: "dtm-rowLabel dtm-cardIndex" }, t("lead.cardIndex", { index: String(index + 1) })),
-							h(ModelSelect, { value: cardKey, groups: groups, extraRoutes: [], placeholder: t("lead.pickPlaceholder"), unavailableLabel: savedLabel, ariaLabel: t("lead.pick") + " #" + String(index + 1), onChange: (key) => { rekeyCard(index, key); } }),
-								h("button", { type: "button", className: "dtm-iconBtn", "aria-label": lead === undefined ? t("page.removeType", { type: "#" + String(index + 1) }) : t("lead.clear", { lead: leadName }), title: lead === undefined ? t("page.removeType", { type: "#" + String(index + 1) }) : t("lead.clear", { lead: leadName }), disabled: saving, onClick: () => { removeCard(index); } }, "×"),
-							),
-							lead === undefined ? h("p", { className: "dtm-pageHint" }, t("lead.emptyCard")) : [
-								h("div", { key: "pair", className: "dtm-row" },
-									h("span", { className: "dtm-rowLabel", title: t("lead.defaultHint") }, t("lead.defaultLabel")),
-									h(ModelSelect, {
-										value: pair === undefined ? "" : routeKey(pair),
-										groups: groups,
-										extraRoutes: pair === undefined ? [] : [pair],
+					// The one card on screen. Its head select is the switcher between configurations;
+					// the key follows the lead so a switch remounts the selects with the new values.
+					h("div", { key: "card:" + cardKey, className: "dtm-cardItem", "data-dtm-lead": activeLeadName },
+						h("div", { className: "dtm-row dtm-cardHead" },
+							h("span", { className: "dtm-rowLabel dtm-cardIndex" }, cardKeys.length === 0 ? "" : t("lead.cardIndex", { index: String(activeIndex + 1), total: String(cardKeys.length) })),
+							h(ModelSelect, {
+								value: cardKey,
+								groups: groups,
+								// Every configured lead stays listed (also when it left the catalog) so the user can switch back to it.
+								extraRoutes: cardKeys.map(routeFromKey).filter((route) => route !== undefined),
+								placeholder: cardKey === "" ? t("lead.pickPlaceholder") : "",
+								unavailableLabel: savedLabel,
+								marked: cardKeys,
+								markedLabel: t("lead.configured"),
+								ariaLabel: t("lead.pick"),
+								onChange: switchCard,
+							}),
+							activeLead === undefined ? null : h("button", { type: "button", className: "dtm-iconBtn", "aria-label": t("lead.clear", { lead: activeLeadName }), title: t("lead.clear", { lead: activeLeadName }), disabled: saving, onClick: removeCard }, "×"),
+						),
+						activeLead === undefined ? h("p", { className: "dtm-pageHint" }, t("lead.noneYet")) : [
+							h("div", { key: "pair", className: "dtm-row" },
+								h("span", { className: "dtm-rowLabel", title: t("lead.defaultHint") }, t("lead.defaultLabel")),
+								h(ModelSelect, {
+									value: activePair === undefined ? "" : routeKey(activePair),
+									groups: groups,
+									extraRoutes: activePair === undefined ? [] : [activePair],
 									placeholder: t("lead.defaultFollow"),
 									unavailableLabel: savedLabel,
-									ariaLabel: t("lead.defaultLabel") + " · " + leadName,
-										onChange: (key) => {
-											const picked = routeFromKey(key);
-											const others = draft.pairs.filter((item) => !sameRoute(item.lead, lead));
-											updatePairs(picked === undefined ? others : [...others, { lead, model: picked }]);
-										},
-									}),
-								),
-								h("p", { key: "pairHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("lead.defaultHint")),
-								h("div", { key: "limit", className: "dtm-row" },
-									h("span", { className: "dtm-rowLabel", title: t("lead.limitHint") }, t("lead.limitLabel")),
-									h(LimitSelect, {
-										value: resolveLimit(draft.limits ?? [], lead),
-										placeholder: t("limits.leadFollow", { count: String(cap) }),
-										ariaLabel: t("lead.limitLabel") + " · " + leadName,
+									ariaLabel: t("lead.defaultLabel") + " · " + activeLeadName,
+									onChange: (key) => {
+										const picked = routeFromKey(key);
+										const others = draft.pairs.filter((item) => !sameRoute(item.lead, activeLead));
+										updatePairs(picked === undefined ? others : [...others, { lead: activeLead, model: picked }]);
+									},
+								}),
+							),
+							h("p", { key: "pairHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("lead.defaultHint")),
+							h("div", { key: "limit", className: "dtm-row" },
+								h("span", { className: "dtm-rowLabel", title: t("lead.limitHint") }, t("lead.limitLabel")),
+								h(LimitSelect, {
+									value: resolveLimit(draft.limits ?? [], activeLead),
+									placeholder: t("limits.leadFollow", { count: String(cap) }),
+									ariaLabel: t("lead.limitLabel") + " · " + activeLeadName,
+									disabled: saving,
+									onChange: (value) => {
+										const others = (draft.limits ?? []).filter((entry) => !sameRoute(entry.lead, activeLead));
+										updateLimits(value === undefined ? others : [...others, { lead: activeLead, limit: value }]);
+									},
+								}),
+							),
+							h("p", { key: "limitHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("lead.limitHint")),
+							state.compaction.status === "ready" ? [
+								h("div", { key: "ratio", className: "dtm-row" },
+									h("span", { className: "dtm-rowLabel", title: t("compaction.cardHint") }, t("compaction.cardLabel")),
+									h(RatioSelect, {
+										value: draft.compaction[cardKey],
+										placeholder: t("compaction.inherit", { percent: String(globalPercent) }),
+										ariaLabel: t("compaction.cardLabel") + " · " + activeLeadName,
 										disabled: saving,
-										onChange: (value) => {
-											const others = (draft.limits ?? []).filter((entry) => !sameRoute(entry.lead, lead));
-											updateLimits(value === undefined ? others : [...others, { lead, limit: value }]);
-										},
+										onChange: (value) => { setDraft((current) => ({ ...current, compaction: { ...current.compaction, [cardKey]: value } })); setStatus(null); },
 									}),
 								),
-								h("p", { key: "limitHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("lead.limitHint")),
-								state.compaction.status === "ready" ? [
-									h("div", { key: "ratio", className: "dtm-row" },
-										h("span", { className: "dtm-rowLabel", title: t("compaction.cardHint") }, t("compaction.cardLabel")),
-										h(RatioSelect, {
-											value: draft.compaction[cardKey],
-											placeholder: t("compaction.inherit", { percent: String(globalPercent) }),
-											ariaLabel: t("compaction.cardLabel") + " · " + leadName,
-											disabled: saving,
-											onChange: (value) => { setDraft((current) => ({ ...current, compaction: { ...current.compaction, [cardKey]: value } })); setStatus(null); },
-										}),
+								h("p", { key: "ratioHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("compaction.cardHint")),
+							] : null,
+							draft.types.length === 0
+								? h("p", { key: "noTypes", className: "dtm-pageHint" }, t("types.noneYet"))
+								: h("div", { key: "types", className: "dtm-routeTable" },
+									h("div", { className: "dtm-row dtm-rowHead" },
+										h("span", { className: "dtm-tableHead" }, t("lead.typesLabel")),
+										h("span", { className: "dtm-tableHead" }, t("page.col.model")),
 									),
-									h("p", { key: "ratioHint", className: "dtm-pageHint", style: { marginTop: "-4px" } }, t("compaction.cardHint")),
-								] : null,
-								draft.types.length === 0
-									? h("p", { key: "noTypes", className: "dtm-pageHint" }, t("types.noneYet"))
-									: h("div", { key: "types", className: "dtm-routeTable" },
-										h("div", { className: "dtm-row dtm-rowHead" },
-											h("span", { className: "dtm-tableHead" }, t("lead.typesLabel")),
-											h("span", { className: "dtm-tableHead" }, t("page.col.model")),
-										),
-										...draft.types.map((type) => {
-											const rule = resolveRule(draft.rules, lead, type.id);
-											return h("div", { key: "route:" + type.id, className: "dtm-row" },
-												h("span", { className: "dtm-rowLabel", title: type.id }, type.label ? type.label + " · " + type.id : type.id),
-												h(ModelSelect, {
-													value: rule === undefined ? "" : routeKey(rule),
-													groups: groups,
-													// A saved route that left the catalog stays selectable instead of falling back to the placeholder.
-													extraRoutes: rule === undefined ? [] : [rule],
-													placeholder: t("lead.typeFollow"),
-													unavailableLabel: savedLabel,
-													ariaLabel: t("lead.typesLabel") + " · " + leadName + " · " + type.id,
-													onChange: (key) => {
-														const picked = routeFromKey(key);
-														const next = draft.rules.filter((item) => !(item.type === type.id && sameRoute(item.lead, lead)));
-														if (picked !== undefined) next.push({ lead, type: type.id, model: picked });
-														updateRules(next);
-													},
-												}),
-											);
-										}),
-									),
-							],
-						);
-					}),
+									...draft.types.map((type) => {
+										const rule = resolveRule(draft.rules, activeLead, type.id);
+										return h("div", { key: "route:" + type.id, className: "dtm-row" },
+											h("span", { className: "dtm-rowLabel", title: type.id }, type.label ? type.label + " · " + type.id : type.id),
+											h(ModelSelect, {
+												value: rule === undefined ? "" : routeKey(rule),
+												groups: groups,
+												// A saved route that left the catalog stays selectable instead of falling back to the placeholder.
+												extraRoutes: rule === undefined ? [] : [rule],
+												placeholder: t("lead.typeFollow"),
+												unavailableLabel: savedLabel,
+												ariaLabel: t("lead.typesLabel") + " · " + activeLeadName + " · " + type.id,
+												onChange: (key) => {
+													const picked = routeFromKey(key);
+													const next = draft.rules.filter((item) => !(item.type === type.id && sameRoute(item.lead, activeLead)));
+													if (picked !== undefined) next.push({ lead: activeLead, type: type.id, model: picked });
+													updateRules(next);
+												},
+											}),
+										);
+									}),
+								),
+						],
+					),
 					h("div", { className: "dtm-foot" },
 						h("button", { type: "button", className: "dtm-btn dtm-btnPrimary", disabled: !dirty || saving || !idsValid, onClick: () => { void save(); } }, saving ? t("page.saving") : t("page.save")),
 						h("button", { type: "button", className: "dtm-btn", disabled: !dirty || saving, onClick: () => { setDraft(adopt(config.revision, config.types, config.rules, config.pairs, config.limits, config.leads)); setStatus(null); } }, t("page.discard")),
@@ -1574,7 +1598,7 @@ window.__ModuleLoader__.load({
 							...[...config.recent].reverse().map((entry, index) => {
 								const routeName = (route) => route ? (routeLabel(route, groups) || route.provider + "/" + route.model) : "";
 								const result = entry.reason === "routed"
-									? t(entry.via === "pair" ? "recent.routed.pair" : "recent.routed.type", { model: routeName(entry.route) })
+									? t(entry.via === "pair" ? "recent.routed.pair" : entry.via === "team-default" ? "recent.routed.team" : "recent.routed.type", { model: routeName(entry.route) })
 									: entry.reason === "already" ? t("recent.already", { model: routeName(entry.route) })
 									: entry.reason === "explicit" ? t("recent.explicit", { model: routeName(entry.declared) })
 									: entry.reason === "not-in-catalog" ? t("recent.not-in-catalog", { model: routeName(entry.route) })

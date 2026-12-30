@@ -10,13 +10,19 @@
 # `ctx.get("webServer")` once while apply() runs can see nothing, never register
 # its route, and answer 405 from the static fallback until it is recomposed.
 #
-# Usage: test/coldstart.sh            (env: DSH=<launcher>, DSH_HOME=<scratch home>)
+# Usage: test/coldstart.sh            (env: DSH=<launcher>; DSH_HOME is a fresh scratch
+#                                     directory created and removed by the script itself)
 # Exit: 0 when the route answers 200 with a JSON envelope, 1 otherwise.
 set -u
 
 PLUGIN_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 DSH=${DSH:-"/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"}
-DSH_HOME=${DSH_HOME:-/tmp/dsh-team-model-coldstart}
+# The scratch home is ALWAYS a directory this run created. Never inherit the ambient
+# DSH_HOME: inside a Harness shell it names the user's real ~/.dsh, and an earlier version
+# of this script deleted ~/.dsh/team-model (the user's saved routing document) that way.
+# The variable is exported on purpose: without that, `dsh` falls back to the real ~/.dsh.
+SCRATCH_HOME=$(mktemp -d -t tm-coldstart-home)
+export DSH_HOME="$SCRATCH_HOME"
 PROFILE=${PROFILE:-teammodel}
 LOG=$(mktemp -t tm-coldstart).log
 JAR=$(mktemp -t tm-coldstart).jar
@@ -26,6 +32,10 @@ cleanup() {
 	[ -n "$PID" ] && kill "$PID" 2>/dev/null
 	[ -n "$PID" ] && wait "$PID" 2>/dev/null
 	rm -f "$LOG" "$JAR"
+	# Only ever remove the directory mktemp created for this run (never a path from outside).
+	case "$SCRATCH_HOME" in
+		*/tm-coldstart-home.*) rm -rf "$SCRATCH_HOME" ;;
+	esac
 }
 trap cleanup EXIT INT TERM
 
@@ -34,20 +44,14 @@ if [ ! -x "$DSH" ]; then
 	exit 2
 fi
 
-mkdir -p "$DSH_HOME"
-if [ ! -f "$DSH_HOME/profiles/$PROFILE/package.json" ]; then
-	"$DSH" --profile "$PROFILE" --from-default-profile web --dump-config >/dev/null 2>&1 || {
-		echo "coldstart: could not create the throwaway profile" >&2
-		exit 2
-	}
-	"$DSH" plugin --profile "$PROFILE" add "link:$PLUGIN_DIR" >/dev/null 2>&1 || {
-		echo "coldstart: could not link the plugin into the throwaway profile" >&2
-		exit 2
-	}
-fi
-
-# Fresh state on every run: the document must not carry anything over.
-rm -rf "$DSH_HOME/team-model"
+"$DSH" --profile "$PROFILE" --from-default-profile web --dump-config >/dev/null 2>&1 || {
+	echo "coldstart: could not create the throwaway profile" >&2
+	exit 2
+}
+"$DSH" plugin --profile "$PROFILE" add "link:$PLUGIN_DIR" >/dev/null 2>&1 || {
+	echo "coldstart: could not link the plugin into the throwaway profile" >&2
+	exit 2
+}
 
 cd /tmp
 "$DSH" --profile "$PROFILE" --no-open --port 0 >"$LOG" 2>&1 &

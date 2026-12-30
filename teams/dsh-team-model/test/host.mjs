@@ -103,7 +103,7 @@ test("resolveRule returns the configured model for the exact lead route only", (
 	assert.equal(mod.resolveRule(RULES, GLM, "explore"), undefined);
 });
 
-test("decideRoute: explicit › type rule › lead pair › nothing; forks and resumes never route", () => {
+test("decideRoute: explicit › type rule › lead pair › team default › nothing; forks and resumes never route", () => {
 	const base = { types: TYPES, rules: RULES, pairs: [], lead: LEAD, declared: undefined, teamDefault: undefined, label: "Explore: auth", presetId: undefined, inheritsContext: false, fresh: true };
 	assert.deepEqual(mod.decideRoute(base), { reason: "routed", typeId: "explore", route: FLASH, via: "type" });
 	assert.deepEqual(mod.decideRoute({ ...base, label: "review this", presetId: "reviewer" }), { reason: "routed", typeId: "review", route: GLM, via: "type" });
@@ -126,6 +126,26 @@ test("decideRoute: explicit › type rule › lead pair › nothing; forks and r
 	// A rule that equals what the child already runs needs no selection.
 	assert.deepEqual(mod.decideRoute({ ...base, rules: [{ lead: LEAD, type: "explore", model: LEAD }] }), { reason: "already", typeId: "explore", route: LEAD, via: "type" });
 	assert.deepEqual(mod.decideRoute({ ...base, declared: FLASH, teamDefault: FLASH, rules: [{ lead: LEAD, type: "explore", model: FLASH }] }), { reason: "already", typeId: "explore", route: FLASH, via: "type" });
+	// The team default is applied by this plugin itself (step 3): below the type rule and the pair, above nothing.
+	assert.deepEqual(mod.decideRoute({ ...base, teamDefault: FLASH, label: "write the docs" }), { reason: "routed", typeId: undefined, route: FLASH, via: "team-default" }, "an untyped teammate takes the team default");
+	assert.deepEqual(mod.decideRoute({ ...base, teamDefault: FLASH, label: "实现登录" }), { reason: "routed", typeId: "build", route: FLASH, via: "team-default" }, "a typed teammate without a rule falls through to the team default");
+	assert.deepEqual(mod.decideRoute({ ...base, teamDefault: FLASH, declared: FLASH, label: "write the docs" }), { reason: "already", typeId: undefined, route: FLASH, via: "team-default" }, "a child the shipped tool already started on the team default needs no selection");
+	assert.deepEqual(mod.decideRoute({ ...base, teamDefault: LEAD, label: "write the docs" }), { reason: "already", typeId: undefined, route: LEAD, via: "team-default" }, "a team default equal to the lead's own model needs no selection");
+	assert.deepEqual(mod.decideRoute({ ...base, pairs, teamDefault: GLM, label: "write the docs" }), { reason: "routed", typeId: undefined, route: FLASH, via: "pair" }, "the pair still beats the team default");
+	assert.deepEqual(mod.decideRoute({ ...base, pairs: [{ lead: LEAD, model: GLM }], teamDefault: GLM, declared: GLM, label: "write the docs" }), { reason: "already", typeId: undefined, route: GLM, via: "pair" }, "a pair equal to the declared team default is recognised as already applied");
+});
+
+test("officialRoutingOf reads the subagent tool rows, top-level and inside presets, and says whether the shipped routing still acts", () => {
+	const row = (modelSelection, extra = {}) => ({ id: "tool-subagent", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "spawn", toolName: "subagent", ...(modelSelection === undefined ? {} : { modelSelection }), ...extra } });
+	const fork = { id: "tool-subagent-fork", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "fork", toolName: "subagent_fork" } };
+	const group = (tool) => [{ id: "delegation", name: "cordis:group", group: true, config: [tool, fork] }];
+	const preset = (id, plugins) => ({ options: { id, name: "@deepseek-ai/dsh-agent-preset", config: { id, order: 1, plugins } } });
+	assert.deepEqual(mod.officialRoutingOf(undefined), { state: "unknown", rows: 0, active: 0 }, "no config editor, no verdict");
+	assert.deepEqual(mod.officialRoutingOf([]), { state: "none", rows: 0, active: 0 }, "a composition without the subagent tool");
+	assert.deepEqual(mod.officialRoutingOf([{ options: { id: "tool-subagent", name: "@deepseek-ai/dsh-tool-subagent", config: { modelSelection: true } } }]), { state: "active", rows: 1, active: 1 }, "a top-level row counts too");
+	assert.deepEqual(mod.officialRoutingOf([preset("standard", group(row(true, { modelDiscovery: true }))), preset("ptc", group(row(true)))]), { state: "active", rows: 4, active: 2 }, "every subagent tool row counts; only modelSelection marks one active");
+	assert.deepEqual(mod.officialRoutingOf([preset("standard", group(row(false, { modelDiscovery: false }))), preset("ptc", group(row(false)))]), { state: "bypassed", rows: 4, active: 0 });
+	assert.deepEqual(mod.officialRoutingOf([{ options: { id: "compaction-basic", name: "@deepseek-ai/dsh-compaction-basic", config: { thresholdRatio: 0.8 } } }]), { state: "none", rows: 0, active: 0 }, "other rows are ignored");
 });
 
 test("normalizePairs validates lead→teammate pairs and keeps the last pair per lead; resolvePair reads one back", () => {
@@ -294,7 +314,7 @@ function stubContext({ home, config = {}, teamDefault = undefined, catalog = nul
 	const shippedCap = { value: 8 };
 	// Agent preset declarations as the config editor sees them (plugins with !!js markers kept as plain objects).
 	const presetEdits = [];
-	const presets = (presetOptions ?? [{ id: "standard", config: { id: "standard", order: 1, plugins: [{ id: "tool-bash", name: "@deepseek-ai/dsh-tool-bash", disabled: { __jsExpr: "process.platform === 'win32'" } }, { id: "compaction", name: "cordis:group", group: true, isolate: { compaction: true }, config: [{ id: "compaction-basic", name: "@deepseek-ai/dsh-compaction-basic" }] }] } }]).map((preset) => ({ ...preset, config: JSON.parse(JSON.stringify(preset.config)) }));
+	const presets = (presetOptions ?? [{ id: "standard", config: { id: "standard", order: 1, plugins: [{ id: "tool-bash", name: "@deepseek-ai/dsh-tool-bash", disabled: { __jsExpr: "process.platform === 'win32'" } }, { id: "compaction", name: "cordis:group", group: true, isolate: { compaction: true }, config: [{ id: "compaction-basic", name: "@deepseek-ai/dsh-compaction-basic" }] }, { id: "delegation", name: "cordis:group", group: true, config: [{ id: "tool-subagent", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "spawn", toolName: "subagent", modelSelection: true, modelDiscovery: true } }, { id: "tool-subagent-fork", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "fork", toolName: "subagent_fork" } }] }] } }]).map((preset) => ({ ...preset, config: JSON.parse(JSON.stringify(preset.config)) }));
 	const ctx = {
 		logger: { info: (m) => logs.push(["info", m]), warn: (m) => logs.push(["warn", m]) },
 		effect: (fn, label) => { const dispose = fn(); effects.push({ dispose, label }); return dispose; },
@@ -379,6 +399,22 @@ test("apply routes a fresh typed teammate before its first step and leaves every
 		mod.apply(stub2.ctx, { types: TYPES, rules: RULES });
 		await stub2.handlers.get("agent/created")({ agent: teamDefault, source: "startup" });
 		assert.deepEqual(teamDefault.selections, [FLASH], "the team default does not block the type rule");
+
+		// With the shipped tool-level routing off, a child inherits the lead's model and this plugin applies the team default itself.
+		const stub2b = stubContext({ home, config: { types: TYPES, rules: RULES }, teamDefault: FLASH, catalog: [LEAD, FLASH, GLM] });
+		mod.apply(stub2b.ctx, { types: TYPES, rules: RULES });
+		const byTeamDefault = child({ label: "write the docs" });
+		await stub2b.handlers.get("agent/created")({ agent: byTeamDefault, source: "startup" });
+		assert.deepEqual(byTeamDefault.selections, [FLASH], "an untyped teammate without a pair takes the team default");
+		assert.ok(stub2b.logs.some(([, message]) => /under the team default for/.test(message)), "the log names the team default as the source");
+		const declaredDefault = child({ label: "write the docs", declared: FLASH });
+		await stub2b.handlers.get("agent/created")({ agent: declaredDefault, source: "startup" });
+		assert.deepEqual(declaredDefault.selections, [], "a child the shipped tool already started on the team default is left as it is");
+		const sameAsLead = child({ label: "write the docs" });
+		const stub2c = stubContext({ home, config: { types: TYPES, rules: RULES }, teamDefault: LEAD, catalog: [LEAD, FLASH, GLM] });
+		mod.apply(stub2c.ctx, { types: TYPES, rules: RULES });
+		await stub2c.handlers.get("agent/created")({ agent: sameAsLead, source: "startup" });
+		assert.deepEqual(sameAsLead.selections, [], "a team default equal to the lead's model needs no selection");
 
 		const unknownModel = child({ label: "Explore: unknown model" });
 		const stub3 = stubContext({ home, config: { types: TYPES, rules: [{ lead: LEAD, type: "explore", model: { provider: "nope", model: "gone" } }] }, catalog: [LEAD] });
@@ -827,13 +863,13 @@ test("the read route returns the recent routing decisions with their reasons", a
 		await created({ agent: child({ label: "write the docs" }), source: "startup" });
 		await created({ agent: child({ label: "Explore: forked", provider: "fork" }), source: "startup" });
 		await created({ agent: child({ label: "实现登录" }), source: "startup" });
-		const read = async () => {
+		const read = async (target = stub) => {
 			const request = new EventEmitter();
 			request.method = "POST";
 			request.headers = { "content-type": "application/json" };
 			const response = { status: 0, body: "", writeHead(status) { this.status = status; }, end(body) { this.body = body; } };
 			const settled = new Promise((resolve) => setTimeout(resolve, 0));
-			stub.httpHandlers[0](request, response);
+			target.httpHandlers[0](request, response);
 			request.emit("data", JSON.stringify({ action: "read" }));
 			request.emit("end");
 			await settled;
@@ -855,6 +891,11 @@ test("the read route returns the recent routing decisions with their reasons", a
 		assert.deepEqual(value.limits, [], "the read view carries the per-lead limits");
 		assert.equal(value.globalLimit, 8, "without a user value the global cap is the shipped one");
 		assert.deepEqual(value.leads, [], "no configured cards yet");
+		assert.deepEqual(value.officialRouting, { state: "active", rows: 2, active: 1 }, "the default fixture mirrors a profile whose subagent tool still selects models");
+		const delegation = (modelSelection) => [{ id: "delegation", name: "cordis:group", group: true, config: [{ id: "tool-subagent", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "spawn", toolName: "subagent", modelSelection, modelDiscovery: modelSelection } }, { id: "tool-subagent-fork", name: "@deepseek-ai/dsh-tool-subagent", config: { provider: "fork", toolName: "subagent_fork" } }] }];
+		const bypassed = stubContext({ home, config: { types: TYPES, rules: RULES }, catalog: [LEAD, FLASH, GLM], presets: [{ id: "standard", config: { id: "standard", order: 1, plugins: delegation(false) } }] });
+		mod.apply(bypassed.ctx, { types: TYPES, rules: RULES });
+		assert.deepEqual((await read(bypassed)).officialRouting, { state: "bypassed", rows: 2, active: 0 }, "a profile that switched modelSelection off reads as bypassed");
 	} finally {
 		if (previousHome === undefined) delete process.env.DSH_HOME;
 		else process.env.DSH_HOME = previousHome;
@@ -991,7 +1032,7 @@ test("compaction settings are read from and written into every Agent preset decl
 			return { status: response.status, value: JSON.parse(response.body).value ?? null, error: JSON.parse(response.body).error ?? null };
 		};
 		const read = await call({ action: "read" });
-		assert.deepEqual(read.value.compaction, { served: true, presets: ["standard"], thresholdRatio: 0.8, modelPolicies: [] }, "the read view summarizes the preset row (defaults when unconfigured)");
+		assert.deepEqual(read.value.compaction, { served: true, presets: ["standard"], thresholdRatio: 0.9, modelPolicies: [] }, "the read view summarizes the preset row (defaults when unconfigured: DSH 0.4.0-alpha.2+ ships 0.9)");
 		// Global threshold + one per-model policy; a model the patch does not mention is kept.
 		const write = await call({ action: "write", expectedRevision: read.value.revision, compaction: { thresholdRatio: 0.7, policies: [{ provider: "zai-coding-cn", model: "glm-5.4", thresholdRatio: 0.6 }] } });
 		assert.equal(write.status, 200, write.error?.message);

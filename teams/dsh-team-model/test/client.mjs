@@ -372,6 +372,37 @@ test("a route no Host row owns yet (404/405 without an envelope) is asked again 
 	}
 });
 
+test("the routing document projects the Host's verdict on the official subagent routing: a named state, otherwise unknown", async () => {
+	const { exports: mod } = materialize();
+	const previous = globalThis.__DSH_TEAM_MODEL_APPLIED__;
+	const previousFetch = globalThis.fetch;
+	const settle = async () => {
+		const stub = stubContext();
+		mod.apply(stub.ctx);
+		const face = stub.registrations[0].options.inject();
+		const deadline = Date.now() + 6000;
+		while (face.hooks.teamModel.getSnapshot().config.status !== "ready" && face.hooks.teamModel.getSnapshot().config.status !== "error" && Date.now() < deadline) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		return { stub, config: face.hooks.teamModel.getSnapshot().config };
+	};
+	try {
+		globalThis.fetch = async () => ({ status: 200, json: async () => ({ ok: true, value: { types: [], rules: [], revision: 1, source: "state", recent: [], officialRouting: { state: "bypassed", rows: 2, active: 0 } } }) });
+		let settled = await settle();
+		assert.equal(settled.config.status, "ready", settled.config.error);
+		assert.equal(settled.config.officialRouting, "bypassed", "the Host's verdict reaches the page");
+		for (const dispose of settled.stub.effects.reverse()) dispose();
+		globalThis.fetch = async () => ({ status: 200, json: async () => ({ ok: true, value: { types: [], rules: [], revision: 1, source: "state", recent: [], officialRouting: { state: "nonsense" } } }) });
+		globalThis.__DSH_TEAM_MODEL_APPLIED__ = false;
+		settled = await settle();
+		assert.equal(settled.config.officialRouting, "unknown", "an unheard-of verdict is not shown as a claim");
+		for (const dispose of settled.stub.effects.reverse()) dispose();
+	} finally {
+		globalThis.fetch = previousFetch;
+		globalThis.__DSH_TEAM_MODEL_APPLIED__ = previous;
+	}
+});
+
 test("a selection writes exactly one defaultModel operation, clears to follow-the-lead on unset, and no-ops on the current value", async () => {
 	const { exports: mod } = materialize();
 	const stub = stubContext();
@@ -549,7 +580,7 @@ function makeRunner() {
 // React children may nest arrays; walk through them.
 const flatten = (node) => (Array.isArray(node) ? node.flatMap(flatten) : node && typeof node === "object" ? [node, ...(node.children || []).flatMap(flatten)] : []);
 
-test("settings page: loading/error states, then one card per configured lead model with add/remove and per-card selectors", () => {
+test("settings page: loading/error states, then ONE card on screen whose lead select switches between the configured lead models", () => {
 	const runner = makeRunner();
 	const { exports: page } = materialize(runner.React);
 	const noop = () => {};
@@ -558,48 +589,112 @@ test("settings page: loading/error states, then one card per configured lead mod
 	const state = (config) => ({ form: { status: "ready", value: {}, revision: 1, writable: true }, catalog: { status: "ready", groups: GROUPS, failures: [] }, pendingKey: null, config, limits: { status: "ready", value: { maxActiveSubagents: 5 }, writable: true, pending: false }, presets: { status: "ready", list: [{ id: "ptc", name: "PTC" }, { id: "developer", name: "开发者模式" }] }, compaction: { status: "ready", value: { thresholdRatio: 0.8, modelPolicies: [] }, writable: true, pending: false } });
 	const LEAD_A = { provider: "deepseek-account", model: "deepseek-v4-pro" };
 	const LEAD_B = { provider: "zai-coding-cn", model: "glm-5.4" };
+	const FLASH = { provider: "deepseek-account", model: "deepseek-v4-flash" };
 	const ready = state({ status: "ready", types: [{ id: "explore", label: "探索", keywords: [], preset: "ptc" }], rules: [{ lead: LEAD_A, type: "explore", model: { provider: "deepseek-account", model: "deepseek-v4-flash" } }], pairs: [{ lead: LEAD_B, model: { provider: "deepseek-account", model: "deepseek-v4-flash" } }], recent: [{ at: "2026-12-16T00:30:00.000Z", label: "Explore: probe", provider: "spawn", reason: "routed", via: "type", typeId: "explore", preset: "ptc", lead: LEAD_A, route: { provider: "deepseek-account", model: "deepseek-v4-flash" } }, { at: "2026-12-16T00:29:00.000Z", label: "write the docs", provider: "spawn", reason: "untyped", typeId: undefined, lead: LEAD_A }], globalLimit: 8, revision: 2, source: "state", saving: null, error: null });
+	const props = { ...base, useTeamModel: (selector) => selector(ready) };
+	const isCard = (node) => node.type === "div" && node.props.className === "dtm-cardItem";
+	const isModelSelect = (node) => typeof node.type === "function" && "placeholder" in node.props && !("roster" in node.props) && !/^lead\.pick$|^lead\.limitLabel|^compaction\.cardLabel/.test(node.props.ariaLabel ?? "");
+	const headSelect = (nodes) => nodes.find((node) => typeof node.type === "function" && node.props.ariaLabel === "lead.pick");
+	const byLabel = (nodes, prefix) => nodes.find((node) => typeof node.type === "function" && typeof node.props.ariaLabel === "string" && node.props.ariaLabel.startsWith(prefix));
+	const saveButton = (nodes) => nodes.find((node) => node.type === "button" && node.children?.[0] === "page.save");
+	const removeButton = (nodes) => nodes.find((node) => node.type === "button" && node.props.className === "dtm-iconBtn" && typeof node.props["aria-label"] === "string" && node.props["aria-label"].startsWith("lead.clear"));
+	const texts = (nodes) => nodes.map((node) => node.children?.[0]).filter((text) => typeof text === "string");
 
 	const loading = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state({ status: "loading", types: [], rules: [], pairs: [], revision: 0, source: "config", saving: null, error: null })) });
 	assert.ok(flatten(loading).some((node) => node.children?.[0] === "status.formLoading"));
 	const errored = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state({ status: "error", types: [], rules: [], pairs: [], revision: 0, source: "config", saving: null, error: "boom" })) });
 	assert.ok(flatten(errored).some((node) => node.type === "button" && node.children?.[0] === "action.retry"), "error state offers Retry");
 
-	const rendered = runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(ready) });
-	const nodes = flatten(rendered);
-	const cards = nodes.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
-	assert.equal(cards.length, 2, "one card per lead with a pair or a rule");
-	assert.deepEqual(cards.map((card) => card.props["data-dtm-lead"]), ["DeepSeek-V4-Pro", "GLM-5.4"]);
-	assert.ok(nodes.some((node) => node.type === "button" && node.children?.[0] === "+ lead.addCard"), "Add-lead-configuration button");
-	// ModelSelect/PresetSelect are function components the runner leaves unexpanded; identify them by their props.
-	const isModelSelect = (node) => typeof node.type === "function" && "placeholder" in node.props && !("roster" in node.props) && !/^lead\.limitLabel|^compaction\.cardLabel/.test(node.props.ariaLabel ?? "");
-	// Card 1 (DeepSeek) has no pair → its teammate default select shows the placeholder; its explore rule is selected.
+	// Two leads carry values (a legacy document without a lead list): exactly ONE card is on screen —
+	// the first one — and the head select is the switcher that lists every configured lead.
+	let nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	let cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1, "only one configuration card renders, however many are configured");
+	assert.equal(cards[0].props["data-dtm-lead"], "DeepSeek-V4-Pro", "the first configuration is the one on screen");
+	const head = headSelect(nodes);
+	assert.equal(head.props.value, mod_key(LEAD_A), "the head select shows the lead on screen");
+	assert.deepEqual(head.props.marked, [mod_key(LEAD_A), mod_key(LEAD_B)], "every configured lead is marked in the head select");
+	assert.equal(head.props.markedLabel, "lead.configured");
+	assert.equal(head.props.placeholder, "", "no placeholder option once a configuration is on screen");
+	assert.deepEqual(head.props.extraRoutes, [LEAD_A, LEAD_B], "configured leads stay listed even if they left the catalog");
+	assert.ok(texts(nodes).includes("lead.cardIndex:1,2"), "the position label says which configuration of how many is on screen");
+	assert.equal(nodes.some((node) => node.type === "button" && /lead\.addCard/.test(String(node.children?.[0]))), false, "no separate add button: the head select creates configurations");
+	// DeepSeek has no pair → its teammate default select shows the placeholder; its explore rule is selected.
 	const cardA = flatten(cards[0]);
 	const selectsA = cardA.filter(isModelSelect);
-	assert.equal(selectsA[0].props.value, mod_key(LEAD_A), "card head selects the lead model");
-	assert.equal(selectsA[1].props.value, "", "no pair → placeholder");
-	assert.equal(selectsA[2].props.value, mod_key({ provider: "deepseek-account", model: "deepseek-v4-flash" }), "explore rule selected");
-	const byLabel = (nodes, prefix) => nodes.find((node) => typeof node.type === "function" && typeof node.props.ariaLabel === "string" && node.props.ariaLabel.startsWith(prefix));
-	const limitSelectA = byLabel(flatten(cards[0]), "lead.limitLabel");
+	assert.equal(selectsA[0].props.value, "", "no pair → placeholder");
+	assert.equal(selectsA[1].props.value, mod_key(FLASH), "explore rule selected");
+	const limitSelectA = byLabel(cardA, "lead.limitLabel");
 	assert.equal(limitSelectA.props.value, undefined, "card A has no per-lead cap → follows the global cap");
 	assert.match(limitSelectA.props.placeholder, /^limits\.leadFollow/, "placeholder offers the global cap");
-	assert.ok(byLabel(flatten(cards[0]), "compaction.cardLabel"), "each card carries a compaction threshold select");
-	// Card 2 (GLM) has a pair and no rules.
-	const selectsB = flatten(cards[1]).filter(isModelSelect);
-	assert.equal(selectsB[1].props.value, mod_key({ provider: "deepseek-account", model: "deepseek-v4-flash" }), "pair selected");
-	assert.equal(selectsB[2].props.value, "", "type follows the teammate default");
-	// A third card with only a per-lead cap renders with its cap selected.
+	assert.ok(byLabel(cardA, "compaction.cardLabel"), "the card carries a compaction threshold select");
+	assert.equal(saveButton(nodes).props.disabled, true, "a freshly adopted document is clean");
+	// Switching to the other configured lead swaps the card on screen; nothing changed, so Save stays disabled.
+	head.props.onChange(mod_key(LEAD_B));
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1, "still one card after switching");
+	assert.equal(cards[0].props["data-dtm-lead"], "GLM-5.4", "the GLM configuration is on screen");
+	assert.equal(headSelect(nodes).props.value, mod_key(LEAD_B));
+	assert.ok(texts(nodes).includes("lead.cardIndex:2,2"));
+	const selectsB = flatten(cards[0]).filter(isModelSelect);
+	assert.equal(selectsB[0].props.value, mod_key(FLASH), "GLM has a pair and it is selected");
+	assert.equal(selectsB[1].props.value, "", "type follows the teammate default");
+	assert.equal(saveButton(nodes).props.disabled, true, "switching is not a change");
+	assert.equal(texts(nodes).includes("page.dirty"), false);
+	// Picking a lead without a configuration creates one (all follow/inherit) and shows it: a change.
+	headSelect(nodes).props.onChange(mod_key(FLASH));
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1);
+	assert.equal(cards[0].props["data-dtm-lead"], "DeepSeek-V4-Flash", "the new configuration is on screen");
+	assert.ok(texts(nodes).includes("lead.cardIndex:3,3"), "it is the third of three");
+	assert.deepEqual(headSelect(nodes).props.marked, [mod_key(LEAD_A), mod_key(LEAD_B), mod_key(FLASH)], "marked as configured from now on");
+	const selectsNew = flatten(cards[0]).filter(isModelSelect);
+	assert.deepEqual(selectsNew.map((node) => node.props.value), ["", ""], "teammate default and type model both follow");
+	assert.equal(byLabel(flatten(cards[0]), "lead.limitLabel").props.value, undefined, "cap follows the global one");
+	assert.equal(saveButton(nodes).props.disabled, false, "a new configuration is a change");
+	assert.ok(texts(nodes).includes("page.dirty"), "and says so");
+	// The placeholder option of the head select does nothing.
+	headSelect(nodes).props.onChange("");
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Flash", "picking the placeholder keeps the card on screen");
+	// ✕ removes the configuration on screen and shows its neighbour (the previous one, as it was last).
+	removeButton(nodes).props.onClick();
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1);
+	assert.equal(cards[0].props["data-dtm-lead"], "GLM-5.4", "the neighbour is on screen");
+	assert.deepEqual(headSelect(nodes).props.marked, [mod_key(LEAD_A), mod_key(LEAD_B)], "the removed lead is no longer marked");
+	assert.equal(saveButton(nodes).props.disabled, true, "the never-saved configuration is gone again: clean");
+	removeButton(nodes).props.onClick();
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Pro", "removing the last one shows the previous one");
+	assert.equal(saveButton(nodes).props.disabled, false, "removing a saved configuration is a change");
+	removeButton(nodes).props.onClick();
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1, "the empty state is still one card");
+	assert.equal(cards[0].props["data-dtm-lead"], "");
+	assert.equal(removeButton(nodes), undefined, "nothing to remove in the empty state");
+	assert.equal(headSelect(nodes).props.value, "");
+	assert.equal(headSelect(nodes).props.placeholder, "lead.pickPlaceholder", "the empty state asks for a lead model");
+	assert.ok(texts(nodes).includes("lead.noneYet"), "and explains how to start");
+	// A lead with only a per-lead cap is a configuration too, reachable through the head select, with its cap selected.
 	const withLimit = { ...ready, config: { ...ready.config, limits: [{ lead: { provider: "deepseek-account", model: "deepseek-v4-flash" }, limit: 3 }] } };
-	const nodes3 = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(withLimit) }));
-	const cards3 = nodes3.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
-	assert.equal(cards3.length, 3, "a lead with only a cap gets a card");
-	assert.equal(byLabel(flatten(cards3[2]), "lead.limitLabel").props.value, 3);
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(withLimit) }));
+	assert.equal(nodes.filter(isCard).length, 1, "still one card");
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Pro", "back on the first configuration");
+	headSelect(nodes).props.onChange(mod_key(FLASH));
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(withLimit) }));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Flash", "a cap-only lead is a configuration the select can switch to");
+	assert.equal(byLabel(nodes, "lead.limitLabel").props.value, 3);
 	// A per-lead cap above the global one is offered as-is (the runtime ceiling follows).
 	assert.equal(limitSelectA.props.value, undefined);
 	const wide = { ...withLimit, config: { ...withLimit.config, limits: [{ lead: { provider: "deepseek-account", model: "deepseek-v4-flash" }, limit: 20 }] } };
-	const nodes4 = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(wide) }));
-	const cards4 = nodes4.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
-	assert.equal(byLabel(flatten(cards4[2]), "lead.limitLabel").props.value, 20, "a cap of 20 renders even though the global cap is 8");
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(wide) }));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Flash", "the configuration on screen survives a re-adopt of the same revision");
+	assert.equal(byLabel(nodes, "lead.limitLabel").props.value, 20, "a cap of 20 renders even though the global cap is 8");
 	// Preset selects read the roster: the explore row shows ptc.
 	const presetSelect = nodes.find((node) => typeof node.type === "function" && "roster" in node.props && node.props.ariaLabel === "page.col.preset · explore");
 	assert.ok(presetSelect, "type rows carry a preset select");
@@ -618,6 +713,25 @@ test("settings page: loading/error states, then one card per configured lead mod
 function mod_key(route) {
 	return route.provider + "\0" + route.model;
 }
+
+test("settings page: the team-default card says whether the official subagent routing is switched off, and recent entries name the team default as their source", () => {
+	const runner = makeRunner();
+	const { exports: page } = materialize(runner.React);
+	const noop = () => {};
+	const t = (key, params) => (params ? key + ":" + Object.values(params).join(",") : key);
+	const base = { close: noop, t, saveConfig: async () => null, loadConfig: noop, resetConfig: async () => null, addType: async () => null, setLimit: async () => null, setPair: async () => null, select: async () => null };
+	const LEAD = { provider: "deepseek-account", model: "deepseek-v4-pro" };
+	const FLASH = { provider: "deepseek-account", model: "deepseek-v4-flash" };
+	const ready = (officialRouting, recent = []) => ({ form: { status: "ready", value: {}, revision: 1, writable: true }, catalog: { status: "ready", groups: GROUPS, failures: [] }, pendingKey: null, config: { status: "ready", types: [], rules: [], pairs: [], limits: [], leads: [], officialRouting, recent, globalLimit: 8, revision: 1, source: "config", saving: null, error: null }, limits: { status: "ready", value: { maxActiveSubagents: 5 }, writable: true, pending: false }, presets: { status: "ready", list: [] }, compaction: { status: "ready", value: { thresholdRatio: 0.8, modelPolicies: [] }, writable: true, pending: false } });
+	const render = (state) => flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state) }));
+	const statusNodes = (officialRouting) => render(ready(officialRouting)).filter((node) => node.type === "p" && node.props.className === "dtm-footStatus" && /^routing\./.test(String(node.children?.[0])));
+	assert.deepEqual(statusNodes("active").map((node) => [node.children[0], node.props["data-tone"]]), [["routing.active", "error"]], "an active official routing is a warning");
+	assert.deepEqual(statusNodes("bypassed").map((node) => [node.children[0], node.props["data-tone"]]), [["routing.bypassed", "ok"]], "a switched-off official routing is confirmed");
+	assert.deepEqual(statusNodes("unknown"), [], "nothing is claimed before the Host answered");
+	const recent = render(ready("bypassed", [{ at: "2026-12-25T00:30:00.000Z", label: "write the docs", provider: "spawn", reason: "routed", via: "team-default", typeId: undefined, lead: LEAD, route: FLASH }]));
+	const result = recent.find((node) => node.type === "span" && node.props.className === "dtm-recentResult");
+	assert.ok(String(result.children[0]).startsWith("recent.routed.team:DeepSeek-V4-Flash"), "a team-default route names its source: " + result.children[0]);
+});
 
 test("settings page: the Team-mode gate checkbox shows the saved flag and saves a change at once through saveConfig", () => {
 	const runner = makeRunner();
@@ -717,6 +831,10 @@ test("the selects themselves wait for the roster before calling a saved value un
 	const modelProps = { value: "p\0m", groups: [], extraRoutes: [{ provider: "p", model: "m" }], placeholder: "pick", ariaLabel: "model", disabled: false, onChange: () => {} };
 	assert.deepEqual(optionTexts(runner.render(mod.ModelSelect, { ...modelProps, unavailableLabel: "" })), ["pick", "p/m"], "the page passes no label until the catalog is ready");
 	assert.deepEqual(optionTexts(runner.render(mod.ModelSelect, { ...modelProps, unavailableLabel: "SAVED-BUT-UNAVAILABLE" })), ["pick", "p/m (SAVED-BUT-UNAVAILABLE)"], "with one, the saved route is labelled");
+	// A switching select marks the keys that already have a configuration and drops the placeholder when asked to.
+	const switchProps = { value: "g\0n", groups: [{ id: "g", name: "G", models: [{ id: "n", name: "N" }, { id: "o", name: "O" }] }], extraRoutes: [{ provider: "p", model: "m" }], placeholder: "", ariaLabel: "lead", disabled: false, onChange: () => {}, unavailableLabel: "", marked: ["p\0m", "g\0n"], markedLabel: "CONFIGURED" };
+	assert.deepEqual(optionTexts(runner.render(mod.ModelSelect, switchProps)), ["p/m · CONFIGURED", "N · CONFIGURED", "O"], "configured keys are marked, the empty placeholder is omitted");
+	assert.deepEqual(optionTexts(runner.render(mod.ModelSelect, { ...switchProps, marked: undefined })), ["p/m", "N", "O"], "no marks without the prop");
 });
 
 
@@ -732,7 +850,7 @@ test("ratio helpers and route-based compaction setters: the global threshold and
 	assert.equal(mod.parseRatio(101), undefined);
 	assert.equal(mod.parseRatio("abc"), undefined);
 	assert.equal(mod.ratioPercent(0.8), 80);
-	assert.equal(mod.ratioPercent(undefined), 80, "ships with 0.8");
+	assert.equal(mod.ratioPercent(undefined), 90, "ships with 0.9 since DSH 0.4.0-alpha.2");
 	assert.deepEqual(mod.compactionPolicyFor([{ provider: "p", model: "m", thresholdRatio: 0.5 }], { provider: "p", model: "m" }), { provider: "p", model: "m", thresholdRatio: 0.5 });
 	assert.equal(mod.compactionPolicyFor([{ provider: "p", model: "m" }], { provider: "p", model: "x" }), undefined);
 	assert.deepEqual([...mod.RATIO_CHOICES], [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]);
@@ -822,7 +940,7 @@ test("where no preset carries compaction-basic the page says so without a dead c
 	assert.ok(nodes2.some((node) => node.children?.[0] === "compaction.where:standard, developer"), "names the presets the value is written into");
 });
 
-test("an all-default configuration card can be saved: adding a card and picking its lead model enables Save and persists the lead list", async () => {
+test("a lead picked from the head select creates an all-default configuration that Save persists with the lead list; the card on screen survives Save and falls back after Discard", async () => {
 	const runner = makeRunner();
 	const { exports: page } = materialize(runner.React);
 	const noop = () => {};
@@ -831,47 +949,102 @@ test("an all-default configuration card can be saved: adding a card and picking 
 	const base = { close: noop, t, saveConfig: async (patch) => { saved.push(patch); return null; }, loadConfig: noop, resetConfig: async () => null, addType: async () => null, setLimit: async () => null, setLeadLimit: async () => null, setGlobalLimit: async () => null, setCompactionForLead: async () => null, setCompactionGlobal: async () => null, setPair: async () => null, select: async () => null };
 	const state = (config) => ({ form: { status: "ready", value: {}, revision: 1, writable: true }, catalog: { status: "ready", groups: GROUPS, failures: [] }, pendingKey: null, config, limits: { status: "ready", value: { maxDepth: 1, maxActiveSubagents: 8 }, writable: true, pending: false }, presets: { status: "ready", list: [] }, compaction: { status: "ready", value: { thresholdRatio: 0.8, modelPolicies: [] }, writable: true, pending: false } });
 	const empty = state({ status: "ready", types: [], rules: [], pairs: [], limits: [], globalLimit: null, leads: [], recent: [], revision: 3, source: "state", saving: null, error: null });
-	const props = { ...base, useTeamModel: (selector) => selector(empty) };
-	let nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	// The page re-reads the Host's document after a write; `current` stands in for that read-back.
+	let current = empty;
+	const props = { ...base, useTeamModel: (selector) => selector(current) };
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 	const saveButton = () => nodes.find((node) => node.type === "button" && node.children?.[0] === "page.save");
-	assert.equal(saveButton().props.disabled, true, "nothing to save yet");
-	const add = nodes.find((node) => node.type === "button" && node.children?.[0] === "+ lead.addCard");
-	assert.ok(add, "Add lead configuration button");
-	add.props.onClick();
-	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
-	let cards = nodes.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
-	assert.equal(cards.length, 1, "a fresh card renders");
-	assert.equal(saveButton().props.disabled, true, "an unpicked card alone is not persisted, so Save stays disabled");
-	// Pick the card's lead model through its head select.
-	const headSelect = flatten(cards[0]).find((node) => typeof node.type === "function" && "placeholder" in node.props && !("roster" in node.props) && !/^lead\.limitLabel|^compaction\.cardLabel/.test(node.props.ariaLabel ?? ""));
+	const isCard = (node) => node.type === "div" && node.props.className === "dtm-cardItem";
+	const headSelect = () => nodes.find((node) => typeof node.type === "function" && node.props.ariaLabel === "lead.pick");
+	const texts = () => nodes.map((node) => node.children?.[0]).filter((text) => typeof text === "string");
 	const LEAD_KEY = mod_key({ provider: "deepseek-account", model: "deepseek-v4-pro" });
-	headSelect.props.onChange(LEAD_KEY);
+	const GLM_KEY = mod_key({ provider: "zai-coding-cn", model: "glm-5.4" });
+	const FLASH_KEY = mod_key({ provider: "deepseek-account", model: "deepseek-v4-flash" });
+	let nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	assert.equal(saveButton().props.disabled, true, "nothing to save yet");
+	// The empty state: one card whose head select asks for a lead model, nothing to remove.
+	let cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1, "the empty state is a card");
+	assert.equal(cards[0].props["data-dtm-lead"], "");
+	assert.equal(headSelect().props.value, "");
+	assert.equal(headSelect().props.placeholder, "lead.pickPlaceholder");
+	assert.deepEqual(headSelect().props.marked, [], "nothing is configured yet");
+	assert.ok(texts().includes("lead.noneYet"), "the empty state explains how to start");
+	assert.equal(nodes.some((node) => node.type === "button" && typeof node.props["aria-label"] === "string" && node.props["aria-label"].startsWith("lead.clear")), false, "no remove button in the empty state");
+	// Picking a lead in the empty state creates its configuration (every field follow/inherit) — a change.
+	headSelect().props.onChange(LEAD_KEY);
 	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
-	cards = nodes.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
+	cards = nodes.filter(isCard);
 	assert.equal(cards.length, 1);
 	assert.equal(cards[0].props["data-dtm-lead"], "DeepSeek-V4-Pro");
 	assert.equal(saveButton().props.disabled, false, "an all-default card (every field follow/inherit) still enables Save");
-	assert.ok(nodes.some((node) => node.children?.[0] === "page.dirty"), "reports unsaved changes");
+	assert.ok(texts().includes("page.dirty"), "reports unsaved changes");
+	assert.ok(texts().includes("lead.cardIndex:1,1"), "one configuration of one");
 	// Every field of the card is a placeholder: no pair, no rule, no cap, inherited compaction.
-	const selects = flatten(cards[0]).filter((node) => typeof node.type === "function" && "placeholder" in node.props && !("roster" in node.props));
-	assert.deepEqual(selects.map((node) => node.props.value), [LEAD_KEY, "", undefined, undefined], "lead picked; teammate default, cap and compaction all follow/inherit (no types → no rule rows)");
+	const byLabel = (prefix) => flatten(cards[0]).find((node) => typeof node.type === "function" && typeof node.props.ariaLabel === "string" && node.props.ariaLabel.startsWith(prefix));
+	assert.equal(byLabel("lead.defaultLabel").props.value, "", "teammate default follows");
+	assert.equal(byLabel("lead.limitLabel").props.value, undefined, "cap follows");
+	assert.equal(byLabel("compaction.cardLabel").props.value, undefined, "compaction inherits");
 	await saveButton().props.onClick();
+	await settle();
 	assert.equal(saved.length, 1, "one document write");
 	assert.deepEqual(saved[0].leads, [{ provider: "deepseek-account", model: "deepseek-v4-pro" }], "the lead list is what makes an all-default card persist");
 	assert.deepEqual(saved[0].pairs, []);
 	assert.deepEqual(saved[0].rules, []);
 	assert.deepEqual(saved[0].limits, []);
+	// Save re-adopts the document: the configuration on screen stays on screen and the page is clean.
+	current = state({ ...empty.config, leads: [{ provider: "deepseek-account", model: "deepseek-v4-pro" }], revision: 4 });
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1);
+	assert.equal(cards[0].props["data-dtm-lead"], "DeepSeek-V4-Pro", "the saved configuration is still the one on screen");
+	assert.equal(saveButton().props.disabled, true, "and the clean state is not dirty");
+	// A second configuration, created by picking another lead, is second on screen and persists after Save.
+	headSelect().props.onChange(GLM_KEY);
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards.length, 1, "still one card");
+	assert.equal(cards[0].props["data-dtm-lead"], "GLM-5.4", "the new configuration is on screen");
+	assert.ok(texts().includes("lead.cardIndex:2,2"));
+	assert.deepEqual(headSelect().props.marked, [LEAD_KEY, GLM_KEY]);
+	await saveButton().props.onClick();
+	await settle();
+	assert.deepEqual(saved[1].leads, [{ provider: "deepseek-account", model: "deepseek-v4-pro" }, { provider: "zai-coding-cn", model: "glm-5.4" }], "the lead list keeps both, in order");
+	current = state({ ...empty.config, leads: [{ provider: "deepseek-account", model: "deepseek-v4-pro" }, { provider: "zai-coding-cn", model: "glm-5.4" }], revision: 5 });
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "GLM-5.4", "Save keeps the second configuration on screen");
+	assert.equal(saveButton().props.disabled, true);
+	// Discard drops a configuration that was never saved and falls back to the first one.
+	headSelect().props.onChange(FLASH_KEY);
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	assert.equal(nodes.filter(isCard)[0].props["data-dtm-lead"], "DeepSeek-V4-Flash");
+	assert.equal(saveButton().props.disabled, false);
+	nodes.find((node) => node.type === "button" && node.children?.[0] === "page.discard").props.onClick();
+	nodes = flatten(runner.render(page.TeamModelSettingsPage, props));
+	cards = nodes.filter(isCard);
+	assert.equal(cards[0].props["data-dtm-lead"], "DeepSeek-V4-Pro", "after Discard the first configuration is on screen");
+	assert.deepEqual(headSelect().props.marked, [LEAD_KEY, GLM_KEY], "the discarded lead is no longer configured");
+	assert.equal(saveButton().props.disabled, true, "clean again");
 	// A persisted lead list renders back as a card even with no values at all.
-	const persisted = state({ ...empty.config, leads: [{ provider: "deepseek-account", model: "deepseek-v4-pro" }], revision: 4 });
-	const nodes2 = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(persisted) }));
-	const cards2 = nodes2.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem");
+	// Each of these is a fresh page load of its own document (a kept draft from an older revision would be wrong here).
+	const fresh = (config) => { const next = makeRunner(); return flatten(next.render(materialize(next.React).exports.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(state(config)) })); };
+	const nodes2 = fresh({ ...empty.config, leads: [{ provider: "deepseek-account", model: "deepseek-v4-pro" }], revision: 4 });
+	const cards2 = nodes2.filter(isCard);
 	assert.equal(cards2.length, 1, "the all-default card comes back after reload");
 	assert.equal(cards2[0].props["data-dtm-lead"], "DeepSeek-V4-Pro");
 	const save2 = nodes2.find((node) => node.type === "button" && node.children?.[0] === "page.save");
 	assert.equal(save2.props.disabled, true, "and the clean state is not dirty");
+	// A saved lead that left the catalog stays on screen and switchable, named provider/model.
+	const nodes4 = fresh({ ...empty.config, leads: [{ provider: "gone-provider", model: "old-model" }], revision: 5 });
+	const cards4 = nodes4.filter(isCard);
+	assert.equal(cards4.length, 1);
+	assert.equal(cards4[0].props["data-dtm-lead"], "gone-provider/old-model", "a lead outside the catalog is still shown");
+	const head4 = nodes4.find((node) => typeof node.type === "function" && node.props.ariaLabel === "lead.pick");
+	assert.equal(head4.props.value, "gone-provider\0old-model");
+	assert.deepEqual(head4.props.extraRoutes, [{ provider: "gone-provider", model: "old-model" }], "and listed in the head select");
 	// Legacy documents without a lead list still show cards for leads that carry a value.
-	const legacy = state({ ...empty.config, rules: [{ lead: { provider: "zai-coding-cn", model: "glm-5.4" }, type: "explore", model: { provider: "zai-coding-cn", model: "glm-5.3-flash" } }], types: [{ id: "explore", label: "探索", keywords: [], preset: "ptc" }] });
-	const nodes3 = flatten(runner.render(page.TeamModelSettingsPage, { ...base, useTeamModel: (selector) => selector(legacy) }));
-	assert.equal(nodes3.filter((node) => node.type === "div" && node.props.className === "dtm-cardItem").length, 1, "a value-bearing lead renders as a card even without a lead list");
+	const nodes3 = fresh({ ...empty.config, rules: [{ lead: { provider: "zai-coding-cn", model: "glm-5.4" }, type: "explore", model: { provider: "zai-coding-cn", model: "glm-5.3-flash" } }], types: [{ id: "explore", label: "探索", keywords: [], preset: "ptc" }] });
+	assert.equal(nodes3.filter(isCard).length, 1, "a value-bearing lead renders as a card even without a lead list");
+	assert.equal(nodes3.filter(isCard)[0].props["data-dtm-lead"], "GLM-5.4");
 	assert.equal(nodes3.find((node) => node.type === "button" && node.children?.[0] === "page.save").props.disabled, true, "legacy state is clean, not spuriously dirty");
 });

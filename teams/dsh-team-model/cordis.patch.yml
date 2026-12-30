@@ -4,7 +4,12 @@
 # serve the browser half, which contributes the "Team model" page to Settings
 # and edits the shipped `subagent-model-selection-settings` entry through the
 # settings document, and (2) applies per-type teammate routing on
-# `agent/created`. Host services are read when used and every registration
+# `agent/created`. The team default (`defaultModel`) is applied by this row
+# itself, as the step below the lead pair, so it stays the only router while
+# the shipped `subagent` tool's own model routing is switched off
+# (`modelSelection: false` on the tool-subagent rows of every Agent preset;
+# the settings page shows whether that is so). Host services are read when
+# used and every registration
 # sits in a `ctx.inject` scope, so a cold start (rows start before any async
 # init finishes) registers the settings route, cap guard and prompt hint too.
 #

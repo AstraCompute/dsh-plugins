@@ -19,6 +19,12 @@
  *    `agent.model.select()` records the routed model on the child's own log,
  *    the same durable mechanism the shipped model selector uses.
  *
+ *    The team default (`defaultModel` of the shipped
+ *    `subagent-model-selection-settings` entry) is applied here as well, as
+ *    the step below the pair, so this plugin stays the only router while the
+ *    shipped `subagent` tool's own model routing is switched off
+ *    (`modelSelection: false` on its rows in every Agent preset).
+ *
  * Configuration lives in one JSON document under DSH_HOME
  * (`team-model/state.json`), edited from the plugin page through the
  * same-origin route `POST /dsh-team-model` (usage-meter precedent). The
@@ -45,7 +51,7 @@ import path from 'node:path';
 export const name = 'team-model';
 
 /** Build stamp shared with the browser half; diagnostics compare the two. */
-export const BUILD = '2026-12-24.14';
+export const BUILD = '2026-12-27.16';
 
 /** Same-origin JSON route the browser half reads and writes the document through. */
 export const ROUTE = '/dsh-team-model';
@@ -62,8 +68,15 @@ const RECENT_LIMIT = 30;
 /** Package name of the shipped compaction plugin inside Agent presets. */
 const COMPACTION_PLUGIN = '@deepseek-ai/dsh-compaction-basic';
 
-/** Shipped compaction threshold (window fraction) when a preset row carries none. */
-export const COMPACTION_DEFAULT_RATIO = 0.8;
+/** Package name of the shipped delegation tools (`subagent`, `subagent_fork`) inside Agent presets. */
+const TOOL_SUBAGENT = '@deepseek-ai/dsh-tool-subagent';
+
+/**
+ * Shipped compaction threshold (window fraction) when a preset row carries none.
+ * DSH 0.4.0-alpha.2 raised `compaction-basic`'s default from 0.8 to 0.9 (upgrade guide
+ * v0.4.0-alpha.1/compaction-pressure-trigger); keep this mirror in step with the host.
+ */
+export const COMPACTION_DEFAULT_RATIO = 0.9;
 
 /** Stable type ids: lower-case letters, digits and hyphens, letter first. */
 const TYPE_ID = /^[a-z][a-z0-9-]{0,31}$/;
@@ -339,21 +352,61 @@ export function normalizeCompactionPatch(value) {
 
 /**
  * Walk a preset declaration's plugin rows (through groups) and return the
- * `compaction-basic` rows, each with the path of keys leading to it.
+ * rows of one package, each with the path of keys leading to it. A row whose
+ * `config` is an array is a group and is walked too; an object `config` is
+ * the row's own configuration.
+ * @param plugins - a preset declaration's `plugins` list.
+ * @param packageName - the exact `name` to match.
  * @returns entries `{ row, path }`; the path indexes `plugins` then each group's `config`.
  */
-export function findCompactionRows(plugins) {
+export function findPluginRows(plugins, packageName) {
 	const found = [];
 	const walk = (rows, path) => {
 		if (!Array.isArray(rows)) return;
 		rows.forEach((row, index) => {
 			if (!row || typeof row !== 'object') return;
-			if (row.name === COMPACTION_PLUGIN) found.push({ row, path: [...path, index] });
+			if (row.name === packageName) found.push({ row, path: [...path, index] });
 			if (Array.isArray(row.config)) walk(row.config, [...path, index, 'config']);
 		});
 	};
 	walk(plugins, []);
 	return found;
+}
+
+/** The `compaction-basic` rows of a preset declaration; see `findPluginRows`. */
+export function findCompactionRows(plugins) {
+	return findPluginRows(plugins, COMPACTION_PLUGIN);
+}
+
+/**
+ * Whether the shipped tool-level subagent model routing still acts. The
+ * official `subagent` tool exposes `provider` / `model` arguments and applies
+ * the Host `defaultModel` only while its rows carry `modelSelection: true`;
+ * with that off, every child inherits its lead and this plugin is the only
+ * router. Rows are looked up both as top-level entries and inside Agent
+ * preset declarations (through groups), as the config editor lists them.
+ * @param entries - the config editor's entries, or `undefined` without one.
+ * @returns `state`: `active` when any `subagent` tool row still selects
+ *   models, `bypassed` when the rows exist and none does, `none` when the
+ *   composition has no such row, `unknown` without a config editor; plus the
+ *   `rows` seen and how many are `active`.
+ */
+export function officialRoutingOf(entries) {
+	if (!Array.isArray(entries)) return { state: 'unknown', rows: 0, active: 0 };
+	let rows = 0;
+	let active = 0;
+	const count = (row) => {
+		rows += 1;
+		if (row?.config?.modelSelection === true) active += 1;
+	};
+	for (const entry of entries) {
+		const options = entry?.options;
+		if (options?.name === TOOL_SUBAGENT) count(options);
+		if (options?.name === '@deepseek-ai/dsh-agent-preset') {
+			for (const { row } of findPluginRows(options.config?.plugins, TOOL_SUBAGENT)) count(row);
+		}
+	}
+	return { state: rows === 0 ? 'none' : active === 0 ? 'bypassed' : 'active', rows, active };
 }
 
 /** Read the compaction settings a preset declaration carries (first row wins). */
@@ -526,7 +579,9 @@ export function resolveRule(rules, lead, typeId) {
  *   route the delegation declared (team default or explicit), the Host team
  *   default, the delegation label, the child's preset, and whether its
  *   provider shares the lead's conversation (fork) and whether it is fresh.
- * @returns a reason plus the type id and route when routed.
+ * @returns a reason plus the type id and route when routed. Order, high to
+ *   low: a route the lead chose itself › type rule › lead pair › team default
+ *   › nothing (the child keeps the lead's model).
  */
 export function decideRoute(input) {
 	const { types, rules, pairs, lead, declared, teamDefault, label, presetId, inheritsContext, fresh } = input;
@@ -548,6 +603,14 @@ export function decideRoute(input) {
 	if (pair !== undefined) {
 		if (sameRoute(pair, declared ?? lead)) return { reason: 'already', typeId, route: pair, via: 'pair' };
 		return { reason: 'routed', typeId, route: pair, via: 'pair' };
+	}
+	// 3. The team default (the shipped `defaultModel`) applies to every teammate
+	//    this lead starts. This plugin applies it itself: the shipped tool only
+	//    does so while its rows carry `modelSelection: true`, and when it does,
+	//    `declared` already equals this route and the child is left as it is.
+	if (teamDefault !== undefined) {
+		if (sameRoute(teamDefault, declared ?? lead)) return { reason: 'already', typeId, route: teamDefault, via: 'team-default' };
+		return { reason: 'routed', typeId, route: teamDefault, via: 'team-default' };
 	}
 	if (typeId === undefined) return { reason: 'untyped' };
 	return { reason: 'no-rule', typeId };
@@ -973,10 +1036,24 @@ export function apply(ctx, config) {
 			}
 			if (decision.reason === 'routed') agent.model.select({ provider: decision.route.provider, model: decision.route.model });
 			describe(decision.reason, { ...base, route: decision.route, via: decision.via });
-			log.info(`team-model: teammate "${label || agent.id}" ${decision.via === 'pair' ? `under pair for` : `typed "${decision.typeId}" under`} lead ${lead.provider}/${lead.model} runs on ${decision.route.provider}/${decision.route.model}`);
+			const how = decision.via === 'pair' ? 'under pair for' : decision.via === 'team-default' ? 'under the team default for' : `typed "${decision.typeId}" under`;
+			log.info(`team-model: teammate "${label || agent.id}" ${how} lead ${lead.provider}/${lead.model} runs on ${decision.route.provider}/${decision.route.model}`);
 		} catch (error) {
 			log.warn(`team-model: teammate routing skipped: ${error instanceof Error ? error.message : String(error)}`);
 		}
+	});
+
+	/**
+	 * Whether the shipped tool-level subagent routing still acts; the settings
+	 * page shows it next to the team default, which this plugin applies itself.
+	 */
+	const routingStatus = () => {
+		const configEditor = service('configEditor');
+		return officialRoutingOf(configEditor !== undefined && typeof configEditor.entries === 'function' ? configEditor.entries() : undefined);
+	};
+	using(['configEditor'], () => {
+		const status = routingStatus();
+		log.info(`team-model: official subagent model routing ${status.state} (${status.active}/${status.rows} subagent tool rows select models)`);
 	});
 
 	// Compaction thresholds live in Agent preset declarations (the shipped plugin is
@@ -1090,7 +1167,7 @@ export function apply(ctx, config) {
 	async function handleAction(input) {
 		switch (input.action) {
 			case 'read':
-				return { ...view(), compaction: compactionView(), recent: recent.slice() };
+				return { ...view(), compaction: compactionView(), officialRouting: routingStatus(), recent: recent.slice() };
 			case 'write': {
 				// Fence against what is on disk now, not what this process cached.
 				store.reload();
@@ -1104,13 +1181,13 @@ export function apply(ctx, config) {
 				refreshHint();
 				await syncCeiling();
 				await applyCompaction(input.compaction);
-				return { ...view(), compaction: compactionView(), revision };
+				return { ...view(), compaction: compactionView(), officialRouting: routingStatus(), revision };
 			}
 			case 'reset': {
 				store.clear();
 				refreshHint();
 				await syncCeiling();
-				return { ...view(), compaction: compactionView() };
+				return { ...view(), compaction: compactionView(), officialRouting: routingStatus() };
 			}
 			default:
 				throw new TeamModelError('INVALID_REQUEST', '未知的 action');
