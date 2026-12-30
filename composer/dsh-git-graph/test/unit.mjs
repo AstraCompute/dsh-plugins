@@ -370,10 +370,10 @@ test("build stamps and route are in lockstep with the Client half", () => {
 test("package manifest: engines.dsh spans the verified DSH range and the version matches VERSION", () => {
 	const pkg = JSON.parse(fs.readFileSync(path.join(here, "..", "package.json"), "utf8"));
 	assert.equal(pkg.version, VERSION, "package.json version differs from index.js VERSION");
-	// 0.4.0-alpha.1 is the runtime this build was verified against. The lower
+	// 0.4.0-rc.1 is the runtime this build was verified against. The lower
 	// bound must carry the prerelease suffix exactly (a bare ^0.4.0 would
 	// reject it) and the range must stop before the next minor.
-	assert.equal(pkg.engines.dsh, ">=0.4.0-alpha.1 <0.5.0");
+	assert.equal(pkg.engines.dsh, ">=0.4.0-rc.1 <0.5.0");
 	assert.equal(pkg.dsh.client.platform, "web");
 	assert.deepEqual(pkg.dsh.client.inject, ["@deepseek-ai/dsh-client-ui-conversation"], "the Client half waits for the package that provides uiConversation");
 });

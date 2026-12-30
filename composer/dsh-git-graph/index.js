@@ -25,7 +25,7 @@ import path from "node:path";
 import { FIELD, RECORD, assignLanes, parseLog, parseNumstat, parseRefs, parseStatus } from "./lib/graph.js";
 
 /** Package version reported by `inspect`. */
-export const VERSION = "1.0.1";
+export const VERSION = "1.0.2";
 /** Build stamp shared with the Client half (diagnostics only). */
 export const BUILD = "2026-12-24.01";
 /** Exact route the Client half calls. */
