@@ -38,7 +38,7 @@
  */
 
 /** Host-side protocol version reported by the status route. */
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 /** Same-origin, read-only status route registered on the Host web server. */
 export const STATUS_PATH = "/dsh-default-preset-guard";
 /** cordis hands out traceable service proxies; this symbol returns the real instance. */

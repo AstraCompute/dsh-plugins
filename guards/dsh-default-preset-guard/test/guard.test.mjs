@@ -90,13 +90,13 @@ function readDirNames(dir) {
 
 test('engines.dsh 以实测宿主为下界（带预发布后缀），并覆盖到 0.5.0 之前', () => {
   const range = JSON.parse(read('package.json')).engines?.dsh;
-  assert.equal(range, '>=0.4.0-alpha.1 <0.5.0');
+  assert.equal(range, '>=0.4.0-rc.1 <0.5.0');
   const m = /^>=(\S+)\s+<(\S+)$/.exec(range);
   assert.ok(m, `不支持的范围写法：${range}`);
   const parse = (v) => { const x = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v); assert.ok(x, v); return { c: x.slice(1, 4).map(Number), p: x[4] ?? null }; };
   const cmp = (a, b) => { for (let i = 0; i < 3; i += 1) if (a.c[i] !== b.c[i]) return a.c[i] - b.c[i]; if (a.p === b.p) return 0; if (a.p === null) return 1; if (b.p === null) return -1; return a.p < b.p ? -1 : 1; };
   const ok = (v) => { const x = parse(v); return cmp(x, parse(m[1])) >= 0 && cmp(x, parse(m[2])) < 0; };
-  assert.ok(ok('0.4.0-alpha.1'), '实测宿主 0.4.0-alpha.1 必须在范围内');
+  assert.ok(ok('0.4.0-rc.1'), '实测宿主 0.4.0-rc.1 必须在范围内');
   assert.ok(ok('0.4.0'));
   assert.ok(!ok('0.3.0-rc.4'));
   assert.ok(!ok('0.5.0'));
