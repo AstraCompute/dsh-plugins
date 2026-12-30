@@ -21,7 +21,7 @@
 3. **新建会话** → 模式选择器 → 选择「文件编辑模式」；
 4. 想设为默认：在 Settings 中把新会话默认模式改成「文件编辑模式」；已有会话不会被改变。
 
-要求 DSH `>=0.4.0-alpha.1 <0.5.0`（`engines.dsh`；下界原样带预发布后缀，`^0.4.0` 会拒绝 `0.4.0-alpha.1`）。在 Desktop 打包环境下安装/更新后如行状态未刷新，先重载插件；新会话才会使用新预设 revision。
+要求 DSH `>=0.4.0-rc.2 <0.5.0`（`engines.dsh`；下界原样带预发布后缀）。在 Desktop 打包环境下安装/更新后如行状态未刷新，先重载插件；新会话才会使用新预设 revision。
 
 ## 预设组成
 
@@ -176,6 +176,13 @@ node --test test/*.test.mjs
 - 移除后模式选择器不再出现「文件编辑模式」；已有会话保持创建时的组合。
 
 ## 变更记录
+
+### 1.0.4（2026-12-30）— 兼容 DSH 0.4.0-rc.x（Windows 实机 0.4.0-rc.2 验证）
+
+- 根因：v1.0.3 对齐 0.4.1 基线时加入的 `tool-cua` 行引用 `@deepseek-ai/dsh-tool-cua`，该包 0.4.1 才有（已核对 0.4.0-rc.2 的 app.asar 包索引）；在 0.4.0-rc.x 上整个预设激活时 import 失败，新会话无法创建。
+- 修复：`tool-cua` 行加 `disabled: !!js "!ctx.get('pluginPackages')?.packageOf('@deepseek-ai/dsh-tool-cua', baseUrl)"`，包缺失（或 `pluginPackages` 服务不可用）即禁用，disabled 行不会被 Loader import；0.4.1+ 上该包可解析，行为与 v1.0.3 一致。0.4.0-rc.x 上原生提供方仍会为每个 Agent 注册 `cua_run_code`，不损失电脑操作。`progress-updates` 保留（rc.2 已含 `@deepseek-ai/dsh-progress-updates`，rc.2 内置 standard 预设亦有此行）。
+- `engines.dsh` 改为 `>=0.4.0-rc.2 <0.5.0`；版本号 `1.0.3` → `1.0.4`。`index.js` 与 `plugins` 列表的其余行**未改动**。
+- 测试：`test/package.test.mjs` 新增「v1.0.4 契约：tool-cua 条件启用」断言；engines 范围断言同步。本机（Windows，无 LaTeX/Poppler/qpdf）25 通过、9 个 LaTeX 相关用例按预期 SKIP；`pdf_edit` 与 PDF 校验走 pypdf 回退路径通过。
 
 ### 1.0.1（2026-12-24）— 适配 DSH 0.4.0-alpha.1
 

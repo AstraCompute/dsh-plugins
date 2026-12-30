@@ -62,14 +62,15 @@ test('package.json 声明了一个自包含的 DSH bundle，声明的文件都�
 test('engines.dsh 以当前实测宿主为下界（带预发布后缀），并覆盖到 0.5.0 之前', () => {
   const range = pkg.engines?.dsh;
   // 下界原样写运行版本（含预发布后缀）：按 dsh-version.md，`^0.4.1` 会拒绝 0.4.1-alpha.1；
-  // v1.0.3 起 patch 引用 progress-updates / tool-cua（0.4.1 新增包），0.4.0-rc.x 必须排除，
-  // 否则启动器会在旧宿主上跳过整个 bundle。
-  assert.equal(range, '>=0.4.1-alpha.1 <0.5.0');
+  // v1.0.4 起 tool-cua 按包存在与否条件启用，0.4.0-rc.x 宿主可以装；下界取本轮 Windows 实机
+  // 验证宿主 0.4.0-rc.2（更早的 0.4.0 预发布未经实机验证，排除）。
+  assert.equal(range, '>=0.4.0-rc.2 <0.5.0');
+  assert.ok(satisfies(range, '0.4.0-rc.2'), '实测宿主 0.4.0-rc.2 必须在范围内');
+  assert.ok(satisfies(range, '0.4.0'), '0.4.0 正式版应在本预设的兼容范围内（tool-cua 自动禁用）');
   assert.ok(satisfies(range, '0.4.1-alpha.1'), '实测宿主 0.4.1-alpha.1 必须在范围内');
   assert.ok(satisfies(range, '0.4.1'), '0.4.1 正式版应在范围内');
-  assert.ok(!satisfies(range, '0.4.0-rc.1'), '0.4.0-rc.1 没有 progress-updates / tool-cua，应排除');
-  assert.ok(!satisfies(range, '0.4.0'), '0.4.0 正式版早于 0.4.1-alpha.1，应排除');
   assert.ok(satisfies(range, '0.4.3'), '0.4.x 应在范围内');
+  assert.ok(!satisfies(range, '0.4.0-rc.1'), '0.4.0-rc.1 未实机验证，应排除');
   assert.ok(!satisfies(range, '0.3.0-rc.2'), '0.3.x 宿主不再作为验证目标，应排除');
   assert.ok(!satisfies(range, '0.5.0'), '0.5.0 未验证，应排除');
 });
@@ -77,7 +78,17 @@ test('engines.dsh 以当前实测宿主为下界（带预发布后缀），并�
 test('v1.0.3 契约：对齐 0.4.1-alpha.1 内置 standard 预设基线（progress-updates、tool-cua）', () => {
   assert.match(patch, /- id: progress-updates\n\s+name: '@deepseek-ai\/dsh-progress-updates'\n\s+- id: agent-instructions\n/);
   // 指南 v0.4.1-alpha.1/cua-preset-tools：本预设走原生逐个工具，暴露 cua_run_code，紧跟 tool-jobs。
-  assert.match(patch, /- id: tool-jobs\n\s+name: '@deepseek-ai\/dsh-tool-jobs'\n\s+- id: tool-cua\n\s+name: '@deepseek-ai\/dsh-tool-cua'\n\s+config:\n\s+exposedTool: cua_run_code\n/);
+  // v1.0.4 起 name 与 config 之间多一行 disabled（见下一个测试），注释行允许夹杂。
+  assert.match(patch, /- id: tool-jobs\n\s+name: '@deepseek-ai\/dsh-tool-jobs'\n\s+- id: tool-cua\n\s+name: '@deepseek-ai\/dsh-tool-cua'\n(?:\s+#[^\n]*\n)*\s+disabled: !!js[^\n]*\n\s+config:\n\s+exposedTool: cua_run_code\n/);
+});
+
+test('v1.0.4 契约：tool-cua 行按 @deepseek-ai/dsh-tool-cua 是否可解析条件启用（0.4.0-rc.x 兼容）', () => {
+  // 0.4.0-rc.x 的 app.asar 没有 @deepseek-ai/dsh-tool-cua；无条件保留该行会让整个预设在激活时
+  // import 失败（实测宿主 0.4.0-rc.2），新会话无法创建。disabled 行不会被 Loader import。
+  const row = patch.match(/- id: tool-cua\n\s+name: '@deepseek-ai\/dsh-tool-cua'\n((?:[^\n]*\n)+?)\s+config:/)?.[1] ?? '';
+  assert.match(row, /disabled: !!js "!ctx\.get\('pluginPackages'\)\?\.packageOf\('@deepseek-ai\/dsh-tool-cua', baseUrl\)"/,
+    'tool-cua 行必须用 pluginPackages.packageOf 探测本包，取反后作为 disabled（缺失/服务不可用 → 禁用）');
+  assert.doesNotMatch(patch, /name:\s*!!js/);
 });
 
 test('patch 只插入 file-edit 预设，且不引用 0.4.0-alpha.1 已移除的包与配置键', () => {

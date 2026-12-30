@@ -1,4 +1,4 @@
-# dsh-developer-mode · 开发者模式（v0.3.1，适配 DSH 0.4.0）
+# dsh-developer-mode · 开发者模式（v0.3.4，适配 DSH 0.4.0-rc.2 ～ 0.4.1）
 
 给 DeepSeek Harness 增加一个名为「开发者模式」的 Agent 预设。它不是又一个工具包，而是一套**可验证的工程化开发流程**：装进预设的 persona 硬门禁 + 随包携带的 `dev-workflow` 技能，要求 Agent 在写代码前先探索与复用、实现后先烟测再回归、提交前自查、推送前获得用户明确同意，并且只用真实执行过的命令输出作为“验证通过”的证据。
 
@@ -11,6 +11,8 @@
 > **升级注意**：DSH 把 bundle patch 与 profile 的 `cordis.patch.yml` 合成到同一棵 root tree，同 id 行**后写者胜**。如果你的 profile 里存有 `preset-developer` 覆盖块（Web 编辑器保存或旧版安装会留下），它会整体替换本 bundle 的声明——升级后必须同步或删除它，否则新内容不会生效；安装后请新建会话核对技能目录是否出现 `dsh-doc`。
 
 > **v0.3.1（2026-12-24）**：修复 DSH 升级到 0.4.0-alpha.1 后「新建会话失败：agent-preset/invalid: workflow-ptc (@deepseek-ai/dsh-workflow-ptc): never started tool-workflow (@deepseek-ai/dsh-tool-workflow): never started」。根因：DSH 0.3.0-rc.3 起已移除 workflow / Ralph 工具与引擎（升级指南 `v0.3.0-rc.3/workflow-ralph-removal`），而本预设的 delegation 组仍引用这两个包，整个预设被判无效；它又是档案的默认预设（`selectedDefault: developer`），于是每次新建会话都失败。① 移除 `workflow-ptc`、`tool-workflow` 两行及只服务于它们的 `workflowEngine` 隔离；② `engines.dsh` 收窄为 `>=0.4.0-alpha.1 <0.5.0`（下界原样带预发布后缀）；③ `npm test` 新增「不引用已移除的 workflow / Ralph 条目」回归断言。**升级注意**：若 profile 的 `cordis.patch.yml` 里存有 `preset-developer` 覆盖块，它会整体替换本声明，必须同步删除其中这两行，否则修复不生效。
+
+> **v0.3.4（2026-12-30，Windows 实机 DSH 0.4.0-rc.2 适配）**：v0.3.3 按 0.4.1 基线加入的 `tool-cua`（`@deepseek-ai/dsh-tool-cua`）是 0.4.1 才有的包；在 0.4.0-rc.x 上（已核对 rc.2 的 app.asar 包索引：无该包，有 `dsh-progress-updates`）这一行会让整个预设在激活时 import 失败，而本预设常为默认预设 → 每次新建会话都失败。① 给 `tool-cua` 行加 `disabled: !!js "!ctx.get('pluginPackages')?.packageOf('@deepseek-ai/dsh-tool-cua', baseUrl)"`——Loader 在 mount 决策时同步求值，包缺失或 `pluginPackages` 服务不可用即禁用，且 disabled 行不会被 import；0.4.1+ 上该包可解析，行为与 v0.3.3 一致。0.4.0-rc.x 上原生提供方仍会为每个 Agent 注册 `cua_run_code`，关掉此行不损失电脑操作。② `progress-updates` 保留（rc.2 已含该包，rc.2 内置 standard 预设亦有此行）。③ `engines.dsh` 下界回到 `>=0.4.0-rc.2 <0.5.0`（本轮实机验证宿主；0.4.1 侧待 mac 复验）。`npm test` 新增「tool-cua 条件启用」契约断言。
 
 ## 与「创造模式」的关系
 
@@ -90,7 +92,7 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 
 安装后可按顺序核对：
 
-- [ ] `plugin_manager` `list_bundles` 出现 `dsh-developer-mode`，版本 `0.3.0`，无 `error`（engines 满足运行版本）；
+- [ ] `plugin_manager` `list_bundles` 出现 `dsh-developer-mode`，版本 `0.3.4`，无 `error`（engines 满足运行版本）；
 - [ ] `list_plugins` 中 `preset-developer` 行 enabled，`fiberPhase` 正常、无 diagnostic；
 - [ ] 若 profile 的 `cordis.patch.yml` 含 `preset-developer` 覆盖块：已同步为本版声明或已删除（否则新声明不会生效）；
 - [ ] 新建会话时模式选择器出现「开发者模式」，选中后新建成功；
@@ -129,5 +131,5 @@ SKILL §5 给出 9 条可勾选的工程规范自检；细节按需读取 refere
 - **规范是默认 baseline**：仓库既有规范（AGENTS.md、lint 配置、团队约定）优先，冲突时按仓库规范并在 PR 注明；
 - **工具面已对齐官方 standard/cordis**：v0.3 起包含 `tool-schedule`（定时任务工具，可管理宿主全部任务）与 `tool-plugin-market`（受 profileContext 守卫）；不希望模型管理其他会话的定时任务时，在 profile 层按 id 禁用 `tool-schedule` 行（见 DSH 升级指南 v0.2.2-alpha.2 schedule-agent-tools）；
 - **覆盖块后写者胜**：profile 的 `cordis.patch.yml` 里若存在 `preset-developer` 覆盖块，它整体替换本 bundle 的声明；升级本 bundle 后必须同步（备份后把新声明写入覆盖块并保留你的定制键，如 `compaction-basic.modelPolicies`）或删除。在 Web 编辑器里再次保存该预设也会重写覆盖块；
-- **`engines.dsh >=0.2.2-rc.1 <0.4.0`**：DSH 升到 0.4.0 及以后会以 `incompatible-version` 跳过本 bundle——届时放宽上界并复跑 `npm test`；
+- **`engines.dsh >=0.4.0-rc.2 <0.5.0`**：DSH 0.4.0-rc.2（Windows 实机验证）与 0.4.1-alpha.1（mac）之间的版本都在范围内；更早的 0.4.0 预发布与 0.5.0 起未验证，DSH 会以 `incompatible-version` 跳过本 bundle——届时调整边界并复跑 `npm test`；
 - **重复安装**：HMR 下 `install_bundle` 对已安装包返回 `already-installed`，不会新增行；不要手工改 profile 或重复插入 bundle 行（会产生第二条 `preset-developer` Loader 行，第二条 preset 注册会被 registry 拒绝）。
