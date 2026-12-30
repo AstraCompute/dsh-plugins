@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 结构校验 + 全量测试（scripts/verify-all.sh 的 Windows PowerShell 版本）。
-约定：presets/ composer/ teams/ 下每个带 package.json 的目录都是一个自包含的 DSH bundle，
+约定：presets/ composer/ teams/ guards/ 下每个带 package.json 的目录都是一个自包含的 DSH bundle，
 必须有 package.json(含 dsh.bundle.patch) / cordis.patch.yml / README.md / LICENSE；
 声明了 test 脚本的插件会在这里逐个运行 npm test。
 
@@ -29,7 +29,8 @@ if (-not $npm) {
 }
 
 $failed = $false
-foreach ($category in 'presets', 'composer', 'teams') {
+# 与 verify-all.sh 保持同一组分类（guards/ 自 2026-12-24 起承载 dsh-default-preset-guard）。
+foreach ($category in 'presets', 'composer', 'teams', 'guards') {
     if (-not (Test-Path -LiteralPath $category -PathType Container)) { continue }
     $packages = Get-ChildItem -LiteralPath $category -Directory | Sort-Object Name
     foreach ($pkg in $packages) {

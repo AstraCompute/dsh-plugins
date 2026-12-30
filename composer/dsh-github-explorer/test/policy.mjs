@@ -5,6 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import path from "node:path";
 
 import {
 	ACTIONS,
@@ -222,16 +223,19 @@ test("scanCommand ignores git reads, local writes, and non-push subcommands", ()
 
 test("scanCommand follows cd chains, shells, eval, and sudo/env prefixes", () => {
 	const state = { dir: null };
+	// cd 链与绝对目录经 path.normalize / path.join 产出平台原生分隔符（Windows 为反斜杠），
+	// Host 侧 resolveDirectory 用同一套 path.* 解析，运行时两端一致；期望值因此也按平台计算。
+	const reposApp = path.join("repos", "app");
 	assert.deepEqual(
 		brief("cd repos && cd app && git push", state),
-		[{ tool: "git", action: "push", repo: null, branch: null, remote: null, force: false, delete: false, tag: false, all: false, dryRun: false, dir: "repos/app", unknown: false }],
+		[{ tool: "git", action: "push", repo: null, branch: null, remote: null, force: false, delete: false, tag: false, all: false, dryRun: false, dir: reposApp, unknown: false }],
 	);
-	assert.equal(state.dir, "repos/app");
-	assert.equal(brief("cd /abs && git push", { dir: null })[0].dir, "/abs");
-	assert.equal(brief("cd /abs && cd ../rel && git push", { dir: null })[0].dir, "/rel", "relative cds join the chain");
+	assert.equal(state.dir, reposApp);
+	assert.equal(brief("cd /abs && git push", { dir: null })[0].dir, path.normalize("/abs"));
+	assert.equal(brief("cd /abs && cd ../rel && git push", { dir: null })[0].dir, path.normalize("/rel"), "relative cds join the chain");
 	assert.equal(brief("cd ~ && git push", { dir: null })[0].dir, "~");
 	assert.deepEqual(brief("git -C /repo push && git push", { dir: null }).map((op) => op.dir), ["/repo", null], "-C applies to its own call only");
-	assert.deepEqual(brief('bash -c "git push origin main"', state), [{ tool: "git", action: "push", repo: null, branch: "main", remote: "origin", force: false, delete: false, tag: false, all: false, dryRun: false, dir: "repos/app", unknown: false }], "a nested shell inherits the cd chain");
+	assert.deepEqual(brief('bash -c "git push origin main"', state), [{ tool: "git", action: "push", repo: null, branch: "main", remote: "origin", force: false, delete: false, tag: false, all: false, dryRun: false, dir: reposApp, unknown: false }], "a nested shell inherits the cd chain");
 	assert.equal(brief("sh -lc 'git push --force'").length, 1);
 	assert.equal(brief("zsh -x -c 'git push'").length, 1);
 	assert.equal(brief("bash -lc 'git push'").length, 1);

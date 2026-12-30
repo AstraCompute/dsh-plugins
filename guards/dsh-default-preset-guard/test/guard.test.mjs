@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +85,8 @@ test('package.json 声明了一个自包含的 bundle，Host 与 Client 两半�
 });
 
 function readDirNames(dir) {
-  return spawnSync('ls', [resolve(root, dir)], { encoding: 'utf8' }).stdout.trim().split('\n');
+  // Windows 没有 `ls`（spawnSync 拿到 null stdout 再 .trim() 会抛 TypeError）；readdirSync 跨平台且不依赖 PATH。
+  return readdirSync(resolve(root, dir));
 }
 
 test('engines.dsh 以实测宿主为下界（带预发布后缀），并覆盖到 0.5.0 之前', () => {

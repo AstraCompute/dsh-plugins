@@ -107,11 +107,13 @@ test("extractOps scans bash and pwsh commands and cua_run_code text, and ignores
 });
 
 test("resolveDirectory expands ~, absolute, and relative directories against the base", () => {
+	// resolveDirectory 走平台原生 path.*：Windows 下绝对路径与 resolve 结果为反斜杠形式，
+	// 期望值同样用 path.* 计算，而不是写死 POSIX 分隔符。
 	assert.equal(resolveDirectory("/work", "~", "/home/u"), "/home/u");
 	assert.equal(resolveDirectory("/work", "~/repos", "/home/u"), path.join("/home/u", "repos"));
-	assert.equal(resolveDirectory("/work", "/abs/repo", "/home/u"), "/abs/repo");
-	assert.equal(resolveDirectory("/work", "repos/app"), "/work/repos/app");
-	assert.equal(resolveDirectory("/work", "../other"), "/other");
+	assert.equal(resolveDirectory("/work", "/abs/repo", "/home/u"), path.normalize("/abs/repo"));
+	assert.equal(resolveDirectory("/work", "repos/app"), path.resolve("/work", "repos/app"));
+	assert.equal(resolveDirectory("/work", "../other"), path.resolve("/work", "../other"));
 	assert.equal(resolveDirectory("/work", "", "/home/u"), "/work");
 	assert.equal(resolveDirectory("/work", null), "/work");
 	assert.equal(resolveDirectory(null, "repos/app"), path.normalize("repos/app"));
@@ -214,7 +216,7 @@ test("the gate resolves repositories from gh --repo without git, follows cd chai
 	assert.equal(calls.length, 0, "an explicit --repo never spawns git");
 
 	await gate(execution("bash", { command: "cd ../other && git push", workdir: "repos/current" }), downstream());
-	assert.equal(calls.at(-1).cwd, "/work/repo/repos/other", "a relative workdir resolves against the session directory and cd chains join it");
+	assert.equal(calls.at(-1).cwd, path.resolve("/work/repo", "repos/other"), "a relative workdir resolves against the session directory and cd chains join it");
 
 	await gate(execution("bash", { command: "gh release create v1" }), downstream());
 	assert.equal(calls.at(-1).cwd, "/work/repo", "gh without --repo reads the session directory's remote");
