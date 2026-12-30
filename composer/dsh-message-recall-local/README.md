@@ -2,10 +2,10 @@
 
 # dsh-message-recall
 
-> **本地分支（fork）说明**：本包是 **[@kyle123740/dsh-message-recall](https://github.com/kyle123740/dsh-message-recall) v0.3.1**（作者 [kyle123740](https://github.com/kyle123740)，MIT 许可，原 `LICENSE` 原样保留）的本地分支，包名为 `dsh-message-recall-local`，目的是让该插件在 **DSH `0.4.0-alpha.1`** 上加载；它不是官方发布，也不代表原作者。
+> **本地分支（fork）说明**：本包是 **[@kyle123740/dsh-message-recall](https://github.com/kyle123740/dsh-message-recall) v0.3.1**（作者 [kyle123740](https://github.com/kyle123740)，MIT 许可，原 `LICENSE` 原样保留）的本地分支，包名为 `dsh-message-recall-local`，目的是让该插件在 **DSH `0.4.0-rc.1`**（原适配 `0.4.0-alpha.1`）上加载；它不是官方发布，也不代表原作者。
 >
 > **本地改动清单（`0.3.1-local.1`，2026-12-24）**：
-> 1. `engines.dsh`：`^0.1.7-alpha.1 || >=0.2.0-alpha.1 <0.4.0-0` → `>=0.4.0-alpha.1 <0.5.0`；`peerDependencies` 里 `@deepseek-ai/dsh-llm` / `@deepseek-ai/dsh-session` 同步放宽到同一范围（DSH 一旦看到 `engines.dsh` 就只按它判定兼容）。
+> 1. `engines.dsh`：`^0.1.7-alpha.1 || >=0.2.0-alpha.1 <0.4.0-0` → `>=0.4.0-rc.1 <0.5.0`；`peerDependencies` 里 `@deepseek-ai/dsh-llm` / `@deepseek-ai/dsh-session` 同步放宽到同一范围（DSH 一旦看到 `engines.dsh` 就只按它判定兼容）。
 > 2. 包名改为 `dsh-message-recall-local`；`cordis.patch.yml` 的行 `name` 与 `lib/client.js` 的 `window.__ModuleLoader__.load({ id })` 同步改名。行 id 仍为 `message-recall`，Host/Client 之间的路由 `/dsh-message-recall`、`PLUGIN_ID`、本地化命名空间均不变。
 > 3. `lib/client.js`：撤回成功后的 `inputActions.focus()` 改为 `inputActions?.focus?.()`——DSH 0.4.0 的会话级槽 props `InputActions` 只有 `setDraft`，没有 `focus`（它只在 InputBar 私有的 `SessionInput` 上），原写法会在撤回**已成功**之后抛错并弹出「操作失败」。
 > 4. `lib/client.js`：行键解析新增 `rowKey()` / `isMainPart()`——DSH 0.4.0 的 `ChatNodeSeat` 把 AI 回复的分组部分（reasoning / process）渲染为 `data-chat-flow-key=JSON.stringify([node.key, part])`，不再是裸的 Node key；原代码按字面匹配，导致 **AI 回复行既没有「重roll / 删除 / 删此后」按钮，也不会被墓碑隐藏**。现在优先读 `data-chat-node-key`、否则解析 JSON 对，且一个 Node 的多个部分行只在主部分行挂按钮、所有部分行一起隐藏。
@@ -90,8 +90,8 @@ dsh plugin --profile desktop remove dsh-message-recall-local
 
 | 项目 | 说明 |
 | --- | --- |
-| **兼容范围** | 本地分支：DSH `>=0.4.0-alpha.1 <0.5.0`（`engines.dsh`）。上游 `0.3.1` 的范围是 `0.1.7`、`0.2.x`、`0.3.x` |
-| **已实测通过** | 本地分支：**DSH `0.4.0-alpha.1`**（隔离 profile：`--dump-config`、启动激活、客户端槽注册、Host 路由；见 `test/` 与本次适配记录）。上游：`0.3.0-rc.1`、`0.2.2-rc.5`、`0.2.1` / `0.2.0` / `0.1.7` |
+| **兼容范围** | 本地分支：DSH `>=0.4.0-rc.1 <0.5.0`（`engines.dsh`）。上游 `0.3.1` 的范围是 `0.1.7`、`0.2.x`、`0.3.x` |
+| **已实测通过** | 本地分支：**DSH `0.4.0-rc.1`**（2026-12-27 复核：v0.4.0-alpha.3 `llm-type-map-declarations` 仅影响 TypeScript 的 `declare module`，Host 侧 `createUserMessage` 从包根导入无需改动；alpha.2 `agent-loop-create` 已用 `ctx.agents`；alpha.1 `cordis-event-options` 已用 `{ prepend: false }`）、**DSH `0.4.0-alpha.1`**（隔离 profile：`--dump-config`、启动激活、客户端槽注册、Host 路由；见 `test/` 与本次适配记录）。上游：`0.3.0-rc.1`、`0.2.2-rc.5`、`0.2.1` / `0.2.0` / `0.1.7` |
 | **查看本机版本** | 在终端执行 `dsh --version` |
 
 ---

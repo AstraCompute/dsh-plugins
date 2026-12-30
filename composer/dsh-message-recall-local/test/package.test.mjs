@@ -25,8 +25,8 @@ const host = read('lib/main.js')
 const patch = read('cordis.patch.yml')
 
 const NAME = 'dsh-message-recall-local'
-const VERSION = '0.3.1-local.1'
-const ENGINES = '>=0.4.0-alpha.1 <0.5.0'
+const VERSION = '0.3.1-local.2'
+const ENGINES = '>=0.4.0-rc.1 <0.5.0'
 const UPSTREAM = '@kyle123740/dsh-message-recall'
 
 /** Compare two loose versions (`0.4.0-alpha.1` sorts before `0.4.0`). */
