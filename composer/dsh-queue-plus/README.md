@@ -24,7 +24,7 @@
 
 | 半边 | 机制 |
 | --- | --- |
-| Client | 在 `conversation.input.dock` 槽位里注册 **同一个 cell id `queue`**、`priority: -1` 的条目。槽位按 cell 取最低优先级的存活条目，因此本插件在**不改官方包**的前提下替换官方 QueueDock；插件停用/卸载后官方实现自动恢复。队列数据源是 DSH 0.4.1 的 `session.inbox.queue`（`InboxDisplay`，已由 Session 统一对账本地提交 / Host inbox / 持久历史；v1.2.3 起不再读取已移除的 `pendingSubmissions`）。 |
+| Client | 在 `conversation.input.dock` 槽位里注册 **同一个 cell id `queue`**、`priority: -1` 的条目。槽位按 cell 取最低优先级的存活条目，因此本插件在**不改官方包**的前提下替换官方 QueueDock；插件停用/卸载后官方实现自动恢复。队列数据源按 DSH 版本双读（v1.2.4）：0.4.1 用 `session.inbox.queue`（`InboxDisplay`，已由 Session 统一对账本地提交 / Host inbox / 持久历史；v1.2.3 起不再读取已移除的 `pendingSubmissions`）；0.4.0-rc.x 仍用 `useProjection("inbox")` 的 `next-turn` + `state.pendingSubmissions`（与 rc.x 内置 QueueDock 逐行一致）。以 `pendingSubmissions` 是否仍为数组区分两代快照，判定在一次 DSH 构建内恒定。 |
 | Host | 插件注册精确 HTTP 路由 `POST /dsh-queue-plus`（actions：`edit` / `move` / `remove` / `undoRemove` / `resume` / `inspect`），通过 Agent 的公开结构性 `Inbox` 接口（`replace` / `splice` / `remove` / `followup`）编辑、移动、暂停与恢复 pending 消息；新图片经 `ctx.attachments.saveImages` 持久化后再一次性替换内容。每次变更都落持久 `agent/inbox/spliced` 事件，与官方排队动作同源。 |
 
 ## 安装 / 卸载

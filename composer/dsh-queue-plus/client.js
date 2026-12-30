@@ -33,9 +33,15 @@ window.__ModuleLoader__.load({
 	 * 的本地 `queued` 回显（PendingSubmission，有 requestId）在后；已准入 / 已观察的行
 	 * 由 Session 统一对账后不会出现在这里，因此不再手工对账 pendingSubmissions 与
 	 * useProjection("inbox")，只按 item 是否带 requestId 拆成 Host 行与本地回显两组。
+	 *
+	 * v1.2.4（DSH 0.4.0-rc.x 兼容，Windows 实机 0.4.0-rc.2 验证）：0.4.0-rc.x 的 SessionSnapshot
+	 * 没有 `inbox`，队列仍来自 `useProjection("inbox")` 的 `next-turn` 与 `state.pendingSubmissions`
+	 * （与 rc.x 内置 QueueDock 逐行一致）。以 `pendingSubmissions` 是否仍为数组区分两代快照：
+	 * rc.x 恒为数组 → 走旧数据源；0.4.1 已移除该字段 → 走 v1.2.3 的 `session.inbox.queue`。
+	 * 该判定在一次 DSH 构建内恒定，hook 顺序稳定；0.4.1 上不再调用 `useProjection("inbox")`。
 	 */
 
-		const BUILD = "2026-12-30.1";
+		const BUILD = "2026-12-30.2";
 		const NS = "queue-plus";
 		const ROUTE = "/dsh-queue-plus";
 		const EMPTY_QUEUE = [];
@@ -558,13 +564,31 @@ window.__ModuleLoader__.load({
 
 			// DSH 0.4.1：`session.inbox`（InboxDisplay）已由 Session 统一对账本地提交、Host inbox
 			// 投影与持久 user/message 历史；见文件头 v1.2.3 说明。
+			// DSH 0.4.0-rc.x：`pendingSubmissions` 仍是数组、没有 `state.inbox`，走旧数据源；见 v1.2.4。
 			const inboxDisplay = useSession((state) => state.inbox);
+			const pendingSubmissions = useSession((state) => state.pendingSubmissions);
+			const legacyInbox = Array.isArray(pendingSubmissions);
+			// 条件在一次 DSH 构建内恒定；0.4.1 不再调用已无意义的 inbox 投影。
+			const inboxProjection = legacyInbox && typeof props.useProjection === "function"
+				? props.useProjection("inbox")
+				: undefined;
 			const running = useSession((state) => state.running);
 			const queueMutable = useSession((state) => state.subagent === null || state.subagent.address.mode === "continuable");
 
-			// Host 行（UserMessage）：无 requestId；本地回显（PendingSubmission）：有 requestId。
-			const queue = useMemo(() => (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => !("requestId" in item)), [inboxDisplay]);
-			const pendingQueue = useMemo(() => (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => "requestId" in item), [inboxDisplay]);
+			// 0.4.1：Host 行（UserMessage）无 requestId；本地回显（PendingSubmission）有 requestId。
+			// 0.4.0-rc.x：与 rc.x 内置 QueueDock 相同——Host next-turn 行剔除已在 transcript 里的
+			// 本地回显；本地 queued 回显剔除已被 Host 准入的。
+			const queue = useMemo(() => {
+				if (!legacyInbox) return (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => !("requestId" in item));
+				const rows = inboxProjection?.["next-turn"] ?? EMPTY_QUEUE;
+				const inChat = new Set(pendingSubmissions.filter((item) => item.placement === "transcript").map((item) => item.requestId));
+				return inChat.size === 0 ? rows : rows.filter(({ source }) => source.kind !== "user" || !("rpcId" in source) || !inChat.has(source.rpcId));
+			}, [inboxDisplay, inboxProjection, legacyInbox, pendingSubmissions]);
+			const pendingQueue = useMemo(() => {
+				if (!legacyInbox) return (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => "requestId" in item);
+				const admitted = new Set(queue.flatMap(({ source }) => (source.kind === "user" && "rpcId" in source ? [source.rpcId] : [])));
+				return pendingSubmissions.filter((submission) => submission.placement === "queued" && !admitted.has(submission.requestId));
+			}, [inboxDisplay, legacyInbox, pendingSubmissions, queue]);
 
 			const rowCount = queue.length + pendingQueue.length;
 			const [editing, setEditing] = useState(null);

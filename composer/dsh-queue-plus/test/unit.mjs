@@ -165,7 +165,7 @@ test("buildEditedContent can drop every attachment", () => {
 });
 
 test("describeQueue reports the Host protocol version", () => {
-	assert.equal(VERSION, "1.2.3");
+	assert.equal(VERSION, "1.2.4");
 	const agent = { session: { id: "s1" }, inbox: { nextTurn: [], nextStep: [] } };
 	assert.equal(describeQueue(agent).version, VERSION);
 });
