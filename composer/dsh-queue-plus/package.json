@@ -1,10 +1,13 @@
 {
   "name": "dsh-queue-plus",
-  "version": "1.2.1",
+  "version": "1.2.3",
   "private": true,
   "type": "module",
   "description": "排队消息增强：修改排队消息的图片附件（删除/替换/新增）、编辑文字、拖拽排序、暂停/继续、撤销删除。Edit queued-message images and text, drag/reorder, pause/resume, undo deletes.",
   "license": "MIT",
+  "engines": {
+    "dsh": ">=0.4.1-alpha.1 <0.5.0"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

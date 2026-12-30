@@ -23,11 +23,19 @@ window.__ModuleLoader__.load({
 		 *   or files. The editor edits only the text; attachments are preserved by
 		 *   the Host half and stay visible while editing.
 		 * - Up/down actions reorder the queue (Host-side atomic inbox splice).
-		 * Everything else (collapse, remove, steer, sending placeholders, image and
-		 * file previews) matches the shipped dock's look and behaviour.
-		 */
+	 * Everything else (collapse, remove, steer, sending placeholders, image and
+	 * file previews) matches the shipped dock's look and behaviour.
+	 *
+	 * v1.2.3（DSH 0.4.1 适配）：按升级指南 v0.4.1-alpha.1/inbox-admitting-projection，
+	 * SessionSnapshot 以对账后的 `inbox`（InboxDisplay）取代 `pendingSubmissions`，
+	 * `placement === "transcript"` 已移除。本插件的队列数据源改为 `session.inbox.queue`：
+	 * Host `next-turn` 消息（UserMessage，无 requestId）在前，已接受但尚未进 Host inbox
+	 * 的本地 `queued` 回显（PendingSubmission，有 requestId）在后；已准入 / 已观察的行
+	 * 由 Session 统一对账后不会出现在这里，因此不再手工对账 pendingSubmissions 与
+	 * useProjection("inbox")，只按 item 是否带 requestId 拆成 Host 行与本地回显两组。
+	 */
 
-		const BUILD = "2026-10-21.4";
+		const BUILD = "2026-12-30.1";
 		const NS = "queue-plus";
 		const ROUTE = "/dsh-queue-plus";
 		const EMPTY_QUEUE = [];
@@ -540,7 +548,6 @@ window.__ModuleLoader__.load({
 
 		function QueuePlusDock(props) {
 			const useSession = props.useSession;
-			const useProjection = props.useProjection;
 			const updateQueue = props.updateQueue;
 			const notify = props.notify;
 			const loadImage = props.loadImage;
@@ -549,21 +556,15 @@ window.__ModuleLoader__.load({
 			const tr = typeof allT === "function" ? allT : (key, slots) => fill(key, slots);
 			const sessionId = props.sessionId;
 
-			const inbox = useProjection("inbox");
-			const pendingSubmissions = useSession((state) => state.pendingSubmissions);
+			// DSH 0.4.1：`session.inbox`（InboxDisplay）已由 Session 统一对账本地提交、Host inbox
+			// 投影与持久 user/message 历史；见文件头 v1.2.3 说明。
+			const inboxDisplay = useSession((state) => state.inbox);
 			const running = useSession((state) => state.running);
 			const queueMutable = useSession((state) => state.subagent === null || state.subagent.address.mode === "continuable");
 
-			const queue = useMemo(() => {
-				const rows = inbox?.["next-turn"] ?? EMPTY_QUEUE;
-				const inChat = new Set(pendingSubmissions.filter((item) => item.placement === "transcript").map((item) => item.requestId));
-				return inChat.size === 0 ? rows : rows.filter(({ source }) => source.kind !== "user" || !("rpcId" in source) || !inChat.has(source.rpcId));
-			}, [inbox, pendingSubmissions]);
-
-			const pendingQueue = useMemo(() => {
-				const admitted = new Set(queue.flatMap(({ source }) => (source.kind === "user" && "rpcId" in source ? [source.rpcId] : [])));
-				return pendingSubmissions.filter((submission) => submission.placement === "queued" && !admitted.has(submission.requestId));
-			}, [pendingSubmissions, queue]);
+			// Host 行（UserMessage）：无 requestId；本地回显（PendingSubmission）：有 requestId。
+			const queue = useMemo(() => (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => !("requestId" in item)), [inboxDisplay]);
+			const pendingQueue = useMemo(() => (inboxDisplay?.queue ?? EMPTY_QUEUE).filter((item) => "requestId" in item), [inboxDisplay]);
 
 			const rowCount = queue.length + pendingQueue.length;
 			const [editing, setEditing] = useState(null);

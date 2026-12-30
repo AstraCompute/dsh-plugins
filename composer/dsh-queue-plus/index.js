@@ -27,7 +27,7 @@ import { randomUUID } from "node:crypto";
 /** Route the Client posts to. */
 const ROUTE = "/dsh-queue-plus";
 /** Host-side protocol version reported by `inspect` (activation smoke test). */
-export const VERSION = "1.2.1";
+export const VERSION = "1.2.3";
 /** Max images one edit request may append (batch limits are enforced by the attachment store). */
 const MAX_ADDED_IMAGES = 100;
 /** How long a removed queue row stays restorable by the one-level undo. */
