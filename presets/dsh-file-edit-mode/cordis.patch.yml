@@ -1,5 +1,10 @@
 # dsh-file-edit-mode bundle patch
 #
+# v1.0.3 变更（2026-12-30）：按升级指南 v0.4.1-alpha.1 对齐内置 standard 预设基线：新增
+#   progress-updates（紧跟 persona）与 tool-cua（exposedTool: cua_run_code，紧跟 tool-jobs；
+#   指南 cua-preset-tools：0.4.1 起自定义预设需显式加载才能保留电脑操作）。engines.dsh 下界提到
+#   >=0.4.1-alpha.1。profile 的 cordis.patch.yml 若存在 id=preset-file-edit 的覆盖块，需同步这两点。
+#
 # 用途：向当前 profile 插入一条「文件编辑模式」Agent 预设（Loader 行 id=preset-file-edit，
 # preset id=file-edit，order=6）。该预设面向 docx / pptx / xlsx / pdf / LaTeX→PDF 的编辑与交付：
 #   - persona 定义「先观察 → 保留原件 → 最小编辑 → 强制验证 → 带证据交付」的硬门禁；
@@ -60,6 +65,8 @@
                 - 报告区分“结构 PASS”“视觉已检查（列出页/幻灯片）”“存在警告”；任一验证没做就明确说没做，不用流程语言代替实际结果。
 
                 【通用纪律】先观察后修改，原件默认保留，格式与验证两条腿走路；不明白就查清或询问，不猜测、不编造、不夸大。遇到工具缺失或失败，先读错误信息定位并如实降级说明；禁止用删内容、跳过检查、改小阈值来“变绿”。
+          - id: progress-updates
+            name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -80,6 +87,10 @@
               sampleOverCapGlobResults: false
           - id: tool-jobs
             name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-cua
+            name: '@deepseek-ai/dsh-tool-cua'
+            config:
+              exposedTool: cua_run_code
           - id: planning
             name: cordis:group
             group: true
